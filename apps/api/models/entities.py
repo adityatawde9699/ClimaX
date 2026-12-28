@@ -79,6 +79,22 @@ class Sensor(Base, TimestampMixin):
     last_ping_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class SensitiveSite(Base, TimestampMixin):
+    """A school or hospital whose surroundings weigh more in the risk score."""
+
+    __tablename__ = "sensitive_sites"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    geom = mapped_column(
+        Geometry(geometry_type="POINT", srid=4326, spatial_index=False), nullable=False
+    )
+    ward: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
 class EnvironmentalObservation(Base, TimestampMixin):
     __tablename__ = "environmental_observations"
 
@@ -165,8 +181,8 @@ class Prediction(Base, TimestampMixin):
     tier: Mapped[str] = mapped_column(String(20), default="PREDICTED")
     predicted_pm25: Mapped[float] = mapped_column(Float, nullable=False)
     predicted_aqi: Mapped[float] = mapped_column(Float, nullable=False)
-    confidence_interval_low: Mapped[float] = mapped_column(Float, nullable=False)
-    confidence_interval_high: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence_interval_low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence_interval_high: Mapped[float | None] = mapped_column(Float, nullable=True)
     explanation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
 

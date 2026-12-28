@@ -1,15 +1,22 @@
 'use client';
 
-import { Layers3 } from 'lucide-react';
+import { LocateFixed, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
-import { AqiBadge, LoadingSkeleton } from '@/components/ui';
+import { AqiReading, AqiScale, LoadingSkeleton, Segmented, horizonOptions } from '@/components/ui';
+import { siteConfig } from '@/config/site';
 import { useHotspots, useIncidents, useInterventions, useObservations, usePredictions, useSensors } from '@/hooks/use-data';
-import type { Sensor } from '@/types/api';
+import { bandFor, formatCoordinates, latestReadings, riskOutOf100, severityColor } from '@/lib/aqi';
+import { formatDateTime, humanize } from '@/lib/format';
+import { useLabels } from '@/lib/labels';
+import type { Coordinates, Sensor } from '@/types/api';
 
 type Layers = { sensors: boolean; risk: boolean; predictions: boolean; interventions: boolean };
+const layerLabels: Record<keyof Layers, string> = { sensors: 'Stations', risk: 'Risk', predictions: 'Forecast', interventions: 'Crews' };
+const { lat, lng, zoom } = siteConfig.defaultMapCenter;
 
-export function MapCanvas({ compact = false }: { compact?: boolean }) {
+export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; query?: string }) {
+  const { t } = useLabels();
   const [predictionHorizon, setPredictionHorizon] = useState(24);
   const sensorQuery = useSensors();
   const observationQuery = useObservations();
@@ -18,26 +25,38 @@ export function MapCanvas({ compact = false }: { compact?: boolean }) {
   const interventionQuery = useInterventions();
   const incidentQuery = useIncidents();
   const [selected, setSelected] = useState<Sensor | null>(null);
-  const [layers, setLayers] = useState<Layers>({ sensors: true, risk: true, predictions: true, interventions: true });
+  const [layers, setLayers] = useState<Layers>({ sensors: true, risk: true, predictions: false, interventions: true });
   const [mapReady, setMapReady] = useState(false);
+  const [position, setPosition] = useState<Coordinates | null>(null);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
   const overlaysRef = useRef<Leaflet.LayerGroup | null>(null);
+  const framedRef = useRef(false);
   const sensors = useMemo(() => sensorQuery.data ?? [], [sensorQuery.data]);
-  const observations = useMemo(() => observationQuery.data ?? [], [observationQuery.data]);
+  const readings = useMemo(() => latestReadings(observationQuery.data ?? []), [observationQuery.data]);
   const risks = useMemo(() => riskQuery.data ?? [], [riskQuery.data]);
   const predictions = useMemo(() => predictionQuery.data ?? [], [predictionQuery.data]);
   const incidents = useMemo(() => incidentQuery.data ?? [], [incidentQuery.data]);
   const interventions = useMemo(() => interventionQuery.data ?? [], [interventionQuery.data]);
-  const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+
+  const needle = query.trim().toLowerCase();
+  const match = useMemo(() => {
+    if (!needle) return null;
+    const sensor = sensors.find((item) => item.external_sensor_id.toLowerCase().includes(needle));
+    if (sensor) return { name: sensor.external_sensor_id, location: sensor.location };
+    const incident = incidents.find((item) => item.title.toLowerCase().includes(needle));
+    return incident ? { name: incident.title, location: incident.location } : null;
+  }, [needle, sensors, incidents]);
 
   useEffect(() => {
     if (sensorQuery.isLoading || !containerRef.current) return;
     let cancelled = false;
     void import('leaflet').then((L) => {
       if (cancelled || !containerRef.current) return;
-      const map = L.map(containerRef.current, { zoomControl: false }).setView(compact ? [25.1, 78.8] : [28.614, 77.209], compact ? 4 : 10);
+      const map = L.map(containerRef.current, { zoomControl: false, scrollWheelZoom: !compact }).setView([lat, lng], zoom);
+      map.attributionControl.setPrefix(false);
       L.tileLayer(process.env.NEXT_PUBLIC_OSM_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© OpenStreetMap contributors', maxZoom: 19,
       }).addTo(map);
@@ -53,54 +72,91 @@ export function MapCanvas({ compact = false }: { compact?: boolean }) {
       mapRef.current = null;
       leafletRef.current = null;
       overlaysRef.current = null;
+      framedRef.current = false;
       setMapReady(false);
     };
   }, [compact, sensorQuery.isLoading]);
+
+  // Frame the stations once, so later refreshes never move a map someone is reading.
+  useEffect(() => {
+    const L = leafletRef.current;
+    if (!mapReady || !L || framedRef.current || !sensors.length) return;
+    framedRef.current = true;
+    mapRef.current?.fitBounds(L.latLngBounds(sensors.map((sensor) => [sensor.location.latitude, sensor.location.longitude])), { padding: [48, 48], maxZoom: 13, animate: false });
+  }, [mapReady, sensors]);
+
+  useEffect(() => {
+    const target = position ?? match?.location;
+    if (mapReady && target) mapRef.current?.setView([target.latitude, target.longitude], 13);
+  }, [mapReady, match, position]);
 
   useEffect(() => {
     const L = leafletRef.current;
     const overlays = overlaysRef.current;
     if (!mapReady || !L || !overlays) return;
+    const label = (text: string) => { const element = document.createElement('span'); element.textContent = text; return element; };
     overlays.clearLayers();
     if (layers.risk) risks.forEach((risk) => {
-      const critical = risk.severity === 'CRITICAL';
+      const color = severityColor(risk.severity);
       L.circleMarker([risk.location.latitude, risk.location.longitude], {
-        radius: critical ? 34 : 27, color: critical ? '#f87171' : '#fb923c',
-        fillColor: critical ? '#ef4444' : '#f97316', fillOpacity: 0.26, weight: 1,
-      }).bindTooltip(`Risk ${Math.round(risk.risk_score * (risk.risk_score <= 1 ? 100 : 1))}: ${risk.severity}`).addTo(overlays);
+        radius: 20 + riskOutOf100(risk.risk_score) / 4, color, fillColor: color, fillOpacity: 0.16, weight: 1, opacity: 0.6,
+      }).bindTooltip(label(`Risk ${riskOutOf100(risk.risk_score)} of 100, ${humanize(risk.severity).toLowerCase()}`)).addTo(overlays);
     });
     if (layers.predictions) predictions.forEach((prediction) => {
       L.circleMarker([prediction.latitude, prediction.longitude], {
-        radius: 18, color: '#67e8f9', fillColor: '#22d3ee', fillOpacity: 0.3, weight: 1,
-      }).bindTooltip(`${predictionHorizon}h predicted AQI ${Math.round(prediction.predicted_aqi)}`).addTo(overlays);
+        radius: 28, color: bandFor(prediction.predicted_aqi).color, fill: true, fillOpacity: 0, weight: 2, dashArray: '4 4',
+      }).bindTooltip(label(`AQI ${Math.round(prediction.predicted_aqi)} expected in ${predictionHorizon} h`)).addTo(overlays);
+    });
+    if (layers.sensors) sensors.forEach((sensor) => {
+      const aqi = readings.get(sensor.id)?.aqi;
+      const band = aqi == null ? null : bandFor(aqi);
+      const text = `${sensor.external_sensor_id}, ${aqi == null ? 'no current reading' : `AQI ${Math.round(aqi)}, ${band?.label.toLowerCase()}`}`;
+      L.marker([sensor.location.latitude, sensor.location.longitude], {
+        alt: text,
+        icon: L.divIcon({ className: 'station-marker', iconSize: [40, 28], html: `<span style="background:${band?.color ?? '#232325'};color:${band?.on ?? '#a1a1a6'}">${aqi == null ? '–' : Math.round(aqi)}</span>` }),
+      }).bindTooltip(label(text), { offset: [20, 0] }).on('click', () => setSelected(sensor)).addTo(overlays);
     });
     if (layers.interventions) interventions.forEach((intervention) => {
       const incident = incidents.find((item) => item.id === intervention.incident_id);
       if (!incident) return;
-      const status = intervention.completed_at ? 'Completed' : intervention.executed_at ? 'Executing' : 'Dispatched';
-      L.circleMarker([incident.location.latitude, incident.location.longitude], {
-        radius: 13, color: '#c4b5fd', fillColor: '#7c3aed', fillOpacity: 0.9, weight: 2,
-      }).bindTooltip(`${intervention.intervention_type.replaceAll('_', ' ')} · ${status}`).addTo(overlays);
+      const status = intervention.completed_at ? 'completed' : intervention.executed_at ? 'on site' : 'dispatched';
+      L.marker([incident.location.latitude, incident.location.longitude], {
+        alt: `${humanize(intervention.intervention_type)}, ${status}`,
+        icon: L.divIcon({ className: `crew-marker${intervention.completed_at ? ' is-done' : ''}`, iconSize: [12, 12], iconAnchor: [6, 30], html: '<span></span>' }),
+      }).bindTooltip(label(`${humanize(intervention.intervention_type)}, ${status}`), { offset: [8, -24] }).addTo(overlays);
     });
-    if (layers.sensors) sensors.forEach((sensor) => {
-      const aqi = observations.find((item) => item.sensor_id === sensor.id)?.aqi;
-      const color = aqi == null ? '#64748b' : aqi > 200 ? '#ef4444' : aqi > 100 ? '#f97316' : '#34d399';
-      const tooltip = document.createElement('span');
-      tooltip.textContent = `${sensor.external_sensor_id}${aqi == null ? ', no current reading' : `, AQI ${aqi}`}`;
-      L.circleMarker([sensor.location.latitude, sensor.location.longitude], {
-        radius: 11, color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2,
-      }).bindTooltip(tooltip).on('click', () => setSelected(sensor)).addTo(overlays);
-    });
-  }, [mapReady, layers, sensors, observations, risks, predictions, interventions, incidents, predictionHorizon]);
+    if (position) L.circleMarker([position.latitude, position.longitude], { radius: 7, color: '#141415', weight: 2, fillColor: '#7cc0f2', fillOpacity: 1 }).bindTooltip(label('Your location')).addTo(overlays);
+  }, [mapReady, layers, sensors, readings, risks, predictions, interventions, incidents, predictionHorizon, position]);
 
-  if (sensorQuery.isLoading) return <LoadingSkeleton className={compact ? 'h-[410px]' : 'h-[calc(100vh-9rem)]'} />;
-  const reading = (sensor: Sensor) => observations.find((item) => item.sensor_id === sensor.id);
-  return <section className={`relative overflow-hidden rounded-lg border border-slate-800 ${compact ? 'h-[410px]' : 'h-[calc(100vh-9rem)] min-h-[460px]'}`} aria-label="Environmental sensor map">
-    <div ref={containerRef} className="h-full w-full bg-[#071521]" />
-    <div className="absolute right-12 top-3 z-[1000] flex flex-wrap justify-end gap-1 rounded-lg border border-slate-700/70 bg-[#061421]/95 p-1.5 shadow-lg"><span className="grid place-items-center px-1 text-slate-400"><Layers3 size={13}/></span>{(Object.keys(layers) as (keyof Layers)[]).map((layer) => <button key={layer} onClick={() => setLayers((current) => ({ ...current, [layer]: !current[layer] }))} className={`rounded px-2 py-1 text-[9px] font-semibold capitalize ${layers[layer] ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>{layer}</button>)}</div>
-    {layers.predictions && <div className="absolute right-3 top-14 z-[1000] flex gap-1 rounded-lg border border-slate-700/70 bg-[#061421]/95 p-1 shadow-lg" aria-label="Prediction horizon">{[6, 24, 72].map((hours) => <button key={hours} onClick={() => setPredictionHorizon(hours)} className={`rounded px-2 py-1 text-[9px] font-semibold ${predictionHorizon === hours ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}>{hours}h</button>)}</div>}
-    {compact ? <><div className="absolute left-3 top-3 z-[1000] rounded-lg border border-slate-700/70 bg-[#061421]/95 px-3 py-2 text-[10px] text-slate-300 shadow-lg">{sensors.length} {demoMode ? 'demo' : 'live'} sensor{sensors.length === 1 ? '' : 's'}</div><div className="absolute bottom-3 left-3 z-[1000] rounded-lg border border-slate-700/70 bg-[#061421]/95 p-3 text-[9px] text-slate-400 shadow-lg"><p className="mb-2 font-semibold text-slate-200">AQI Scale (PM2.5)</p>{[['bg-emerald-500','Good (0–50)'],['bg-amber-400','Moderate (51–100)'],['bg-orange-500','Unhealthy (101–150)'],['bg-red-500','Very unhealthy (151–200)'],['bg-violet-500','Hazardous (200+)']].map(([color,label]) => <p key={label} className="mt-1 flex items-center gap-2"><i className={`h-1.5 w-1.5 rounded-full ${color}`}/>{label}</p>)}</div></> : <div className="absolute left-4 top-4 z-[1000] rounded-md border border-climax-border bg-climax-surface/95 p-2 text-xs text-slate-300">{sensors.length} {demoMode ? 'demo' : 'live'} sensor{sensors.length === 1 ? '' : 's'}<br/><span className="text-teal-300">● {demoMode ? 'Sample readings' : 'Updates every 30 seconds'}</span></div>}
-    {!sensors.length && <div className="pointer-events-none absolute inset-0 z-[1000] grid place-items-center"><p className="rounded-lg border border-slate-700 bg-[#061421]/95 px-4 py-3 text-sm text-slate-300">No sensor data is available.</p></div>}
-    {selected && <aside className="absolute bottom-4 left-4 z-[1000] w-64 rounded-lg border border-climax-border bg-climax-surface p-4 shadow-high"><button onClick={() => setSelected(null)} className="float-right text-slate-400" aria-label="Close details">×</button><p className="font-semibold text-white">{selected.external_sensor_id}</p><p className="mt-1 text-xs text-slate-400">{selected.location.latitude.toFixed(4)}, {selected.location.longitude.toFixed(4)}</p>{reading(selected)?.aqi == null ? <p className="mt-3 text-xs text-slate-500">No current observation</p> : <><div className="mt-3"><AqiBadge aqi={reading(selected)?.aqi ?? 0}/></div><p className="mt-2 text-xs text-slate-400">Data quality: <span className="font-semibold text-teal-300">{reading(selected)?.quality_flag ?? 'UNSPECIFIED'}</span></p></>}</aside>}
+  const locate = () => {
+    if (!navigator.geolocation) { setLocationNote('This browser cannot share a location'); return; }
+    setLocationNote('Finding your location…');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { setPosition({ latitude: coords.latitude, longitude: coords.longitude }); setLocationNote(null); },
+      () => setLocationNote('Location is unavailable. Check the permission for this site.'),
+      { timeout: 10_000 },
+    );
+  };
+
+  const height = compact ? 'h-[360px] lg:h-[400px]' : 'h-[calc(100dvh-22rem)] min-h-[440px]';
+  if (sensorQuery.isLoading) return <LoadingSkeleton className={height}/>;
+  const reading = selected ? readings.get(selected.id) : undefined;
+  const searchNote = needle ? (match ? `Showing ${match.name}` : `No station or incident matches “${query.trim()}”`) : null;
+  return <section className="panel overflow-hidden" aria-label="Air quality map">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
+      <p className="mr-auto text-[13px] text-ink-2" role="status">{locationNote ?? searchNote ?? (sensors.length ? t('Stations reporting: {count} of {total}', { count: readings.size, total: sensors.length }) : t('No stations are connected yet'))}</p>
+      {!compact && <button type="button" onClick={locate} className="secondary-button"><LocateFixed size={16}/>{t('My location')}</button>}
+      <div role="group" aria-label="Map layers" className="flex flex-wrap gap-1">{(Object.keys(layers) as (keyof Layers)[]).map((layer) => <button type="button" key={layer} aria-pressed={layers[layer]} onClick={() => setLayers((current) => ({ ...current, [layer]: !current[layer] }))} className={`h-8 rounded-lg border px-2.5 text-[13px] transition-colors ${layers[layer] ? 'border-line-strong bg-raised text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}>{t(layerLabels[layer])}</button>)}</div>
+      {layers.predictions && <Segmented label="Forecast horizon" options={horizonOptions} value={predictionHorizon} onChange={setPredictionHorizon}/>}
+    </div>
+    <div className={`relative isolate ${height}`}>
+      <div ref={containerRef} className="h-full w-full"/>
+      {selected && <aside className="absolute left-3 top-3 z-[1000] w-64 rounded-lg border border-line-strong bg-card p-4 shadow-float">
+        <div className="flex items-start justify-between gap-3"><p className="font-mono text-sm font-medium text-ink">{selected.external_sensor_id}</p><button type="button" onClick={() => setSelected(null)} className="-m-1 rounded-md p-1 text-ink-3 hover:text-ink" aria-label="Close details"><X size={16}/></button></div>
+        {reading ? <><div className="mt-3"><AqiReading aqi={reading.aqi}/></div><dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">{reading.pm25 != null && <><dt className="text-ink-3">PM2.5</dt><dd className="text-right text-ink-2">{reading.pm25.toFixed(1)} µg/m³</dd></>}<dt className="text-ink-3">Read</dt><dd className="text-right text-ink-2">{formatDateTime(reading.timestamp)}</dd><dt className="text-ink-3">Quality</dt><dd className="text-right text-ink-2">{humanize(reading.quality_flag ?? 'UNSPECIFIED')}</dd></dl></> : <p className="mt-3 text-[13px] text-ink-2">No current reading</p>}
+        <p className="mt-3 font-mono text-xs text-ink-3">{formatCoordinates(selected.location)}</p>
+      </aside>}
+    </div>
+    {!compact && <div className="flex items-start gap-4 border-t border-line px-4 pb-1 pt-3"><p className="-mt-1.5 shrink-0 text-[13px] leading-5 text-ink-2">AQI, CPCB scale</p><div className="max-w-sm flex-1"><AqiScale/></div></div>}
   </section>;
 }

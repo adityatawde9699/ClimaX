@@ -136,8 +136,8 @@ export interface Prediction {
   tier: InformationTier; // 'PREDICTED'
   predicted_pm25: number;
   predicted_aqi: number;
-  confidence_interval_low: number;
-  confidence_interval_high: number;
+  confidence_interval_low: number | null; // null when the provider publishes no spread
+  confidence_interval_high: number | null;
   explanation: AIExplanationMetadata;
   created_at: string;
 }

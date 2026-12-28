@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from models.entities import Intervention, User
 from schemas.base import ApiResponse, PaginatedResponse
-from schemas.entities import InterventionCreate, InterventionRead
+from schemas.entities import InterventionCreate, InterventionEffectRead, InterventionRead
 from services.intervention_service import InterventionService
 from services.measurement_service import MeasurementService
 
@@ -52,6 +52,14 @@ async def get_intervention(intervention_id: str, db: AsyncSession = Depends(get_
     if item is None:
         raise HTTPException(404, "Intervention not found")
     return ApiResponse(data=item)
+
+
+@router.get("/{intervention_id}/measurement", response_model=ApiResponse[InterventionEffectRead])
+async def get_intervention_measurement(intervention_id: str, db: AsyncSession = Depends(get_db)):
+    result = await MeasurementService().measure(db, intervention_id)
+    if result is None:
+        raise HTTPException(404, "Intervention not found")
+    return ApiResponse(data=result)
 
 
 @router.patch("/{intervention_id}/status", response_model=ApiResponse[InterventionRead])

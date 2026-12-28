@@ -1,7 +1,14 @@
-import { Layers3, LocateFixed } from 'lucide-react';
-import { PageHeader } from '@/components/ui';
+'use client';
+
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { LoadingSkeleton, PageHeader } from '@/components/ui';
 import { MapCanvas } from '@/features/map/MapCanvas';
 
+function SearchableMap() {
+  return <MapCanvas query={useSearchParams().get('q') ?? ''}/>;
+}
+
 export default function MapPage() {
-  return <div className="page-wrap max-w-none"><PageHeader eyebrow="Live intelligence" title="Environmental risk map" description="Explore real-time sensor observations, AQI concentration layers, and active pollution events across the region." actions={<><button className="secondary-button"><Layers3 size={15}/>Layers</button><button className="primary-button"><LocateFixed size={15}/>Use my location</button></>}/><MapCanvas /></div>;
+  return <div className="page-wrap"><PageHeader title="Risk map" description="Station readings, risk areas and response crews. Select a station for its details."/><Suspense fallback={<LoadingSkeleton className="h-[440px]"/>}><SearchableMap/></Suspense></div>;
 }

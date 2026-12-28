@@ -27,6 +27,7 @@ Before the first deployment, configure these production variables on the
 | `GEMINI_API_KEY` | Provider key, only if AI features are required (optional) |
 
 The API project also needs `ENVIRONMENT=demo`, `ENABLE_DEMO_LOGIN=true`,
+`RISK_AUTO_INCIDENT_ORGANIZATION_ID=demo-org-sambhajinagar`,
 `DEBUG=false`, `ENABLE_API_DOCS=false`, `CORS_ORIGINS=["https://climaxevs.vercel.app"]`,
 `DB_POOL_SIZE=2`, and `DB_MAX_OVERFLOW=1`. These are safe, non-secret settings.
 Add other exact HTTPS frontend origins to `CORS_ORIGINS` for previews. Do not
@@ -65,6 +66,13 @@ redeploy it, because `NEXT_PUBLIC_*` variables are baked in at build time:
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | `https://YOUR-API-DOMAIN/api/v1` |
 | `NEXT_PUBLIC_DEMO_MODE` | `true` |
+
+Set `NEXT_PUBLIC_API_URL` for the Preview environment as well, or the web build
+of every pull request fails. Previews also need their own HTTPS origin in the
+API's `CORS_ORIGINS`.
+
+The seed's readings are timed from the hour it runs. Run it again shortly before
+each demo.
 
 The browser calls the API's HTTPS host directly. FastAPI allows the exact web
 origin through CORS. For local development, `apps/web/.env` instead points to

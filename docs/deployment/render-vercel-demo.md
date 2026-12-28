@@ -80,14 +80,15 @@ with credentialed browser requests.
 1. Confirm Render `/health` returns 200 with `database: healthy`.
 2. Open the Vercel `/login` page and click Citizen, Authority, and Researcher
    in separate sessions. They should land on Reports, Dashboard, and Map.
-3. Check that the map displays OSM tiles and six demo sensors, and that Reports,
+3. Check that the map displays OSM tiles and two sample stations, and that Reports,
    Hotspots, Alerts, and Forecast contain sample data.
 4. In browser DevTools, API requests should target the Render HTTPS host, never
    `localhost:8000`; no CORS errors should appear.
 
-The dataset is synthetic and is refreshed whenever the Render instance starts.
-Provider-backed features such as Google login, media uploads, and live Vertex
-forecast generation still require their respective provider configuration.
+The dataset is synthetic. It is reset to its starting point whenever the Render
+instance starts, which includes waking from sleep on the free plan.
+Provider-backed features such as Google login and media uploads
+still require their respective provider configuration.
 
 References: [Render Blueprints](https://render.com/docs/blueprint-spec),
 [Render health checks](https://render.com/docs/health-checks),

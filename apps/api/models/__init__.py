@@ -13,6 +13,7 @@ from models.entities import (
     PollutionEvent,
     Prediction,
     RiskAssessment,
+    SensitiveSite,
     Sensor,
     User,
     Verification,

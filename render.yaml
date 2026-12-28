@@ -19,6 +19,8 @@ services:
         value: "false"
       - key: ENABLE_DEMO_LOGIN
         value: "true"
+      - key: RISK_AUTO_INCIDENT_ORGANIZATION_ID
+        value: demo-org-sambhajinagar
       - key: DB_POOL_SIZE
         value: "5"
       - key: DB_MAX_OVERFLOW

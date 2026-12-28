@@ -201,8 +201,8 @@ class PredictionRead(BaseModel):
     tier: InformationTier = InformationTier.PREDICTED
     predicted_pm25: float
     predicted_aqi: float
-    confidence_interval_low: float
-    confidence_interval_high: float
+    confidence_interval_low: float | None = None
+    confidence_interval_high: float | None = None
     explanation: AIExplanationSchema
     created_at: datetime
 
@@ -296,6 +296,18 @@ class InterventionMeasurementRead(BaseModel):
     evaluation_window_hours: int
     is_statistically_significant: bool
     measured_at: datetime
+
+
+class InterventionEffectRead(BaseModel):
+    """PM2.5 near the incident before dispatch and after it, with the readings behind each."""
+
+    intervention_id: str
+    pre_intervention_pm25: float | None
+    pre_reading_count: int
+    post_intervention_pm25: float | None
+    post_reading_count: int
+    delta_pm25: float | None
+    delta_pm25_percent: float | None
 
 
 # 16. AuditLog DTOs
