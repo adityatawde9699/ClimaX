@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import { isValidElement, useMemo, useState, type ReactNode } from 'react';
 import { aqiBands, bandFor, bandIndex, severityColor } from '@/lib/aqi';
 import { humanize } from '@/lib/format';
+import { useLabels } from '@/lib/labels';
 
 /** Six steps, one per CPCB band, lit up to the band the reading falls in. */
 export function AqiTick({ aqi }: { aqi: number }) {
@@ -12,7 +13,8 @@ export function AqiTick({ aqi }: { aqi: number }) {
 }
 
 export function AqiReading({ aqi }: { aqi: number }) {
-  return <span className="inline-flex items-center gap-2 text-[13px]"><AqiTick aqi={aqi}/><span className="font-mono font-medium tabular-nums text-ink">{Math.round(aqi)}</span><span className="text-ink-2">{bandFor(aqi).label}</span></span>;
+  const { t } = useLabels();
+  return <span className="inline-flex items-center gap-2 text-[13px]"><AqiTick aqi={aqi}/><span className="font-mono font-medium tabular-nums text-ink">{Math.round(aqi)}</span><span className="text-ink-2">{t(bandFor(aqi).label)}</span></span>;
 }
 
 /** The full CPCB scale as a legend. */
@@ -25,14 +27,16 @@ export function TierBadge({ tier }: { tier: 'OBSERVED' | 'INFERRED' | 'PREDICTED
 }
 
 export function SeverityIndicator({ severity }: { severity: string }) {
+  const { t } = useLabels();
   const critical = severity === 'CRITICAL';
-  return <span className={`inline-flex items-center gap-2 whitespace-nowrap text-[13px] ${critical ? 'font-medium text-ink' : 'text-ink-2'}`}><i className={`h-2 w-2 ${critical ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`} style={{ background: severityColor(severity) }}/>{humanize(severity)}</span>;
+  return <span className={`inline-flex items-center gap-2 whitespace-nowrap text-[13px] ${critical ? 'font-medium text-ink' : 'text-ink-2'}`}><i className={`h-2 w-2 ${critical ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`} style={{ background: severityColor(severity) }}/>{t(humanize(severity))}</span>;
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useLabels();
   const done = ['RESOLVED', 'COMPLETED', 'MITIGATED', 'VERIFIED', 'VALID'].includes(status);
   const waiting = ['OPEN', 'SUBMITTED', 'INACTIVE', 'DISMISSED'].includes(status);
-  return <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-2"><span className="grid w-3 place-items-center">{done ? <Check size={14}/> : <i className={`h-2 w-2 rounded-full border border-ink-2 ${waiting ? '' : 'bg-ink-2'}`}/>}</span>{humanize(status)}</span>;
+  return <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-2"><span className="grid w-3 place-items-center">{done ? <Check size={14}/> : <i className={`h-2 w-2 rounded-full border border-ink-2 ${waiting ? '' : 'bg-ink-2'}`}/>}</span>{t(humanize(status))}</span>;
 }
 
 export type Stat = { label: string; value: ReactNode; note?: ReactNode };

@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { siteConfig } from '@/config/site';
 import { apiClient } from '@/lib/api-client';
-import type { Alert, AnalyticsSummary, CitizenReport, Incident, Intervention, Observation, Prediction, RiskAssessment, Sensor, User, Weather } from '@/types/api';
+import type { Alert, AnalyticsSummary, CitizenReport, Incident, Intervention, InterventionEffect, Observation, Prediction, RiskAssessment, Sensor, User, Weather } from '@/types/api';
 
 const { lat: cityLat, lng: cityLng } = siteConfig.defaultMapCenter;
 
@@ -16,6 +16,7 @@ export const useObservations = () => useApiQuery<Observation[]>(['observations']
 export const useAlerts = (enabled = true) => useApiQuery<Alert[]>(['alerts'], '/alerts/?active=true', enabled);
 export const useReports = () => useApiQuery<CitizenReport[]>(['reports'], '/reports/');
 export const useInterventions = () => useApiQuery<Intervention[]>(['interventions'], '/interventions/');
+export const useInterventionEffect = (id: string) => useApiQuery<InterventionEffect>(['intervention-effect', id], `/interventions/${id}/measurement`, Boolean(id));
 export const usePredictions = (horizon: number, lat = cityLat, lng = cityLng) => useApiQuery<Prediction[]>(['predictions', horizon, lat, lng], `/predictions?lat=${lat}&lng=${lng}&horizon_hours=${horizon}`);
 export const useHotspots = () => useApiQuery<RiskAssessment[]>(['risk-hotspots'], '/risk/hotspots');
 export const useRisk = (lat = cityLat, lng = cityLng) => useApiQuery<RiskAssessment>(['risk', lat, lng], `/risk?lat=${lat}&lng=${lng}`);

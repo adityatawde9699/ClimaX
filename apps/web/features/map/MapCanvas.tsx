@@ -7,7 +7,8 @@ import { AqiReading, AqiScale, LoadingSkeleton, Segmented, horizonOptions } from
 import { siteConfig } from '@/config/site';
 import { useHotspots, useIncidents, useInterventions, useObservations, usePredictions, useSensors } from '@/hooks/use-data';
 import { bandFor, formatCoordinates, latestReadings, riskOutOf100, severityColor } from '@/lib/aqi';
-import { count, formatDateTime, humanize } from '@/lib/format';
+import { formatDateTime, humanize } from '@/lib/format';
+import { useLabels } from '@/lib/labels';
 import type { Coordinates, Sensor } from '@/types/api';
 
 type Layers = { sensors: boolean; risk: boolean; predictions: boolean; interventions: boolean };
@@ -15,6 +16,7 @@ const layerLabels: Record<keyof Layers, string> = { sensors: 'Stations', risk: '
 const { lat, lng, zoom } = siteConfig.defaultMapCenter;
 
 export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; query?: string }) {
+  const { t } = useLabels();
   const [predictionHorizon, setPredictionHorizon] = useState(24);
   const sensorQuery = useSensors();
   const observationQuery = useObservations();
@@ -142,9 +144,9 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
   const searchNote = needle ? (match ? `Showing ${match.name}` : `No station or incident matches “${query.trim()}”`) : null;
   return <section className="panel overflow-hidden" aria-label="Air quality map">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
-      <p className="mr-auto text-[13px] text-ink-2" role="status">{locationNote ?? searchNote ?? (sensors.length ? `${count(readings.size, 'station')} reporting of ${sensors.length}` : 'No stations are connected yet')}</p>
-      {!compact && <button type="button" onClick={locate} className="secondary-button"><LocateFixed size={16}/>My location</button>}
-      <div role="group" aria-label="Map layers" className="flex flex-wrap gap-1">{(Object.keys(layers) as (keyof Layers)[]).map((layer) => <button type="button" key={layer} aria-pressed={layers[layer]} onClick={() => setLayers((current) => ({ ...current, [layer]: !current[layer] }))} className={`h-8 rounded-lg border px-2.5 text-[13px] transition-colors ${layers[layer] ? 'border-line-strong bg-raised text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}>{layerLabels[layer]}</button>)}</div>
+      <p className="mr-auto text-[13px] text-ink-2" role="status">{locationNote ?? searchNote ?? (sensors.length ? t('Stations reporting: {count} of {total}', { count: readings.size, total: sensors.length }) : t('No stations are connected yet'))}</p>
+      {!compact && <button type="button" onClick={locate} className="secondary-button"><LocateFixed size={16}/>{t('My location')}</button>}
+      <div role="group" aria-label="Map layers" className="flex flex-wrap gap-1">{(Object.keys(layers) as (keyof Layers)[]).map((layer) => <button type="button" key={layer} aria-pressed={layers[layer]} onClick={() => setLayers((current) => ({ ...current, [layer]: !current[layer] }))} className={`h-8 rounded-lg border px-2.5 text-[13px] transition-colors ${layers[layer] ? 'border-line-strong bg-raised text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}>{t(layerLabels[layer])}</button>)}</div>
       {layers.predictions && <Segmented label="Forecast horizon" options={horizonOptions} value={predictionHorizon} onChange={setPredictionHorizon}/>}
     </div>
     <div className={`relative isolate ${height}`}>

@@ -10,4 +10,5 @@ export type RiskAssessment = { id: string; location: Coordinates; risk_score: nu
 export type AnalyticsSummary = { observations: number; reports: number; incidents: number; alerts: number; interventions: number };
 export type Weather = { temperature_c?: number | null; humidity_percent?: number | null; wind_speed_kmh?: number | null; wind_direction_deg?: number | null };
 export type Intervention = { id: string; incident_id: string; intervention_type: string; executing_agency: string; action_summary: string; dispatched_at: string; executed_at?: string | null; completed_at?: string | null };
+export type InterventionEffect = { intervention_id: string; pre_intervention_pm25: number | null; pre_reading_count: number; post_intervention_pm25: number | null; post_reading_count: number; delta_pm25: number | null; delta_pm25_percent: number | null };
 export type AIAnalysis = { id: string; report_id?: string | null; tier: string; classification: string; suggested_severity: string; confidence_score: number; explanation: Record<string, unknown>; created_at: string };
