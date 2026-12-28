@@ -7,9 +7,10 @@ export const siteConfig = {
     docs: '/docs',
     github: 'https://github.com/climax/climax',
   },
+  city: 'Chhatrapati Sambhajinagar',
   defaultMapCenter: {
-    lat: 28.6139,
-    lng: 77.2090,
-    zoom: 11,
+    lat: 19.8762,
+    lng: 75.3433,
+    zoom: 12,
   },
 };

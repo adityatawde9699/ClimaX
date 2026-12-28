@@ -13,7 +13,7 @@ export default function CrossBorderPage() {
     <StatStrip items={[
       { label: 'Active hotspots', value: hotspots.data?.length ?? 0 },
       { label: 'Active alerts', value: alerts.data?.length ?? 0 },
-      { label: 'Delhi wind', value: speed != null ? Math.round(speed) : '–', note: `km/h${direction != null ? ` from ${windFrom(direction)}` : ''}` },
+      { label: 'City wind', value: speed != null ? Math.round(speed) : '–', note: `km/h${direction != null ? ` from ${windFrom(direction)}` : ''}` },
     ]}/>
     <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"><MapCanvas/><section className="panel p-5"><h2 className="panel-title">Partner regions</h2><p className="mt-2 text-sm leading-5 text-ink-2">No partner regions are connected. They appear here once a federation registry is configured.</p></section></div>
   </div>;
