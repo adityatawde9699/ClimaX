@@ -1,0 +1,124 @@
+"""The demo seed must be repeatable and must tell a story the app can measure."""
+
+import importlib.util
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from main import app
+from sqlalchemy import select
+
+from models.entities import (
+    Base,
+    Incident,
+    Intervention,
+    Organization,
+    SensitiveSite,
+    User,
+)
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_DATABASE_TESTS") != "1", reason="requires a migrated PostgreSQL/PostGIS database"
+)
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "seed-demo.py"
+spec = importlib.util.spec_from_file_location("seed_demo", SCRIPT)
+seed_demo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(seed_demo)
+
+
+async def demo_rows(session) -> dict:
+    rows = {}
+    for table in Base.metadata.sorted_tables:
+        if "id" not in table.columns:
+            continue
+        result = await session.execute(select(table).where(table.c.id.like("demo-%")))
+        rows[table.name] = sorted(
+            tuple(getattr(value, "desc", value) for value in row) for row in result
+        ) if table.name != "users" else sorted((row.id, row.organization_id) for row in result)
+    await session.rollback()
+    return rows
+
+
+async def test_seeding_again_restores_the_same_demo(database, memory_cache):
+    now = datetime.now(UTC)
+    await seed_demo.seed(now)
+    first = await demo_rows(database)
+    assert len(first["sensitive_sites"]) == 15
+
+    # What a live walkthrough leaves behind.
+    incident = await database.get(Incident, seed_demo.OPEN_INCIDENT_ID)
+    incident.status = "DISPATCHED"
+    database.add(
+        Intervention(
+            id="added-during-demo",
+            incident_id=incident.id,
+            intervention_type="ROAD_WATERING",
+            dispatched_at=now,
+            executing_agency="Crew",
+            action_summary="Watering",
+        )
+    )
+    await database.commit()
+
+    await seed_demo.seed(now)
+    database.expire_all()
+    assert await demo_rows(database) == first
+    assert await database.get(Intervention, "added-during-demo") is None
+
+
+async def test_seeding_replaces_an_earlier_demo_city(database, memory_cache):
+    await seed_demo.seed()
+    database.add(
+        Organization(
+            id="demo-org-delhi",
+            name="Old",
+            jurisdiction_code="DL-DEMO",
+            department="Old",
+            contact_email="old@climax.demo",
+        )
+    )
+    await database.flush()
+    for incident_id in ("demo-incident-01", "made-by-a-person"):
+        database.add(
+            Incident(
+                id=incident_id,
+                organization_id="demo-org-delhi",
+                title="Old",
+                severity="HIGH",
+                category="OTHER",
+                latitude=28.6,
+                longitude=77.3,
+                geom="SRID=4326;POINT(77.3 28.6)",
+            )
+        )
+    (await database.get(User, "demo-authority-user")).organization_id = "demo-org-delhi"
+    await database.commit()
+
+    await seed_demo.seed()
+    database.expire_all()
+    assert await database.get(Organization, "demo-org-delhi") is None
+    assert await database.get(Incident, "demo-incident-01") is None
+    kept = await database.get(Incident, "made-by-a-person")
+    assert kept.organization_id == seed_demo.DEMO_ORG_ID
+    user = await database.get(User, "demo-authority-user")
+    assert user.organization_id == seed_demo.DEMO_ORG_ID
+    await database.delete(kept)
+    await database.commit()
+
+
+async def test_the_story_is_measurable_and_visible(database, memory_cache):
+    await seed_demo.seed()
+    assert (await database.scalars(select(SensitiveSite.type).distinct())).all()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        incident = (await client.get(f"/api/v1/incidents/{seed_demo.STORY_INCIDENT_ID}")).json()
+        effect = (
+            await client.get("/api/v1/interventions/demo-intervention-smoke/measurement")
+        ).json()["data"]
+    assert incident["status"] == "RESOLVED"
+    assert incident["severity"] == "VERY_HIGH"
+    assert effect["pre_reading_count"] == 7
+    assert effect["post_reading_count"] == 19
+    assert effect["pre_intervention_pm25"] > 2 * effect["post_intervention_pm25"]

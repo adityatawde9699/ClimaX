@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Building2, FlaskConical, Users } from 'lucide-react';
 import { AuthLayout } from '@/components/auth-layout';
 import { ErrorNote } from '@/components/ui';
+import { siteConfig } from '@/config/site';
 import { apiClient } from '@/lib/api-client';
 import { landingPageForRole, readTokenRole, type AccountRole } from '@/lib/auth';
 import { useQueryClient } from '@tanstack/react-query';
@@ -53,7 +54,7 @@ export default function LoginPage() {
   }
   return <AuthLayout>{googleClientId && <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onLoad={initializeGoogle}/>}<form onSubmit={submit} className="w-full max-w-sm">
     <p className="text-lg font-semibold leading-6 text-ink">ClimaX</p>
-    <h1 className="page-title mt-10">Sign in</h1><p className="page-description">Readings, forecasts and incident response for Delhi’s air</p>
+    <h1 className="page-title mt-10">Sign in</h1><p className="page-description">Readings, forecasts and incident response for {siteConfig.city}</p>
     {demoMode && <section className="mt-8" aria-labelledby="demo-title"><h2 id="demo-title" className="mb-2 text-[13px] text-ink-2">Try it with demo data as</h2><div className="panel divide-y divide-line overflow-hidden">{demoRoles.map(({ role, label, description, icon: Icon }) => <button key={role} type="button" disabled={loading} onClick={() => void signInAsDemo(role)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-raised disabled:opacity-50"><Icon size={18} className="text-ink-3"/><span className="flex-1"><span className="block text-sm font-medium leading-5 text-ink">{label}</span><span className="block text-[13px] leading-5 text-ink-2">{description}</span></span><ArrowRight size={16} className="text-ink-3"/></button>)}</div></section>}
     {googleClientId && <div className="mt-6 flex min-h-10 justify-center" ref={googleButton}/>}
     {(demoMode || googleClientId) && <div className="mt-6 flex items-center gap-3 text-[13px] text-ink-3"><i className="h-px flex-1 bg-line"/>or use email<i className="h-px flex-1 bg-line"/></div>}

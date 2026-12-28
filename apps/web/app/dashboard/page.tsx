@@ -7,6 +7,7 @@ import { ArrowUp } from 'lucide-react';
 import { MapCanvas } from '@/features/map/MapCanvas';
 import { StationForecast } from '@/features/predictions/StationForecast';
 import { AqiScale, EmptyState, ErrorNote, PageHeader, SeverityIndicator, StatusBadge } from '@/components/ui';
+import { siteConfig } from '@/config/site';
 import { useAlerts, useAnalytics, useHotspots, useIncidents, useObservations, useReports, useWeather } from '@/hooks/use-data';
 import { apiClient } from '@/lib/api-client';
 import { bandFor, formatCoordinates, guidanceFor, latestReadings, meanAqi } from '@/lib/aqi';
@@ -67,6 +68,15 @@ function IncidentQueue({ items, loading }: { items: Incident[]; loading: boolean
   </section>;
 }
 
+function ResolvedIncidents({ items }: { items: Incident[] }) {
+  const resolved = items.filter((item) => item.status === 'RESOLVED').sort((a, b) => Date.parse(b.resolved_at ?? b.updated_at) - Date.parse(a.resolved_at ?? a.updated_at)).slice(0, 5);
+  if (!resolved.length) return null;
+  return <section className="panel">
+    <h2 className="panel-title px-5 py-4">Recently resolved</h2>
+    <ul className="divide-y divide-line border-t border-line">{resolved.map((item) => <li key={item.id} className="flex items-center justify-between gap-4 px-5 py-4"><div className="min-w-0"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{item.title}</Link><p className="mt-1 text-[13px] leading-5 text-ink-3">Resolved {formatDateTime(item.resolved_at ?? item.updated_at)}</p></div><StatusBadge status={item.status}/></li>)}</ul>
+  </section>;
+}
+
 export default function DashboardPage() {
   const analytics = useAnalytics();
   const observations = useObservations();
@@ -84,7 +94,7 @@ export default function DashboardPage() {
   const sources = [['readings', observations], ['incidents', incidents], ['alerts', alerts], ['reports', reportQuery], ['hotspots', hotspots], ['weather', weather], ['totals', analytics]] as const;
   const failed = sources.filter(([, query]) => query.isError).map(([name]) => name);
   return <div className="page-wrap">
-    <PageHeader title="Delhi air quality" description={latest ? `Last reading ${formatDateTime(latest)}` : observations.isLoading ? 'Loading readings…' : 'Waiting for the first reading'}/>
+    <PageHeader title={`${siteConfig.city} air quality`} description={latest ? `Last reading ${formatDateTime(latest)}` : observations.isLoading ? 'Loading readings…' : 'Waiting for the first reading'}/>
 
     <div className="panel grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
       <div className="col-span-2 flex items-center gap-4 bg-card px-5 py-4 lg:col-span-1"><p className="text-[56px] font-medium leading-none tabular-nums tracking-[-.02em] text-ink">{aqi ?? '–'}</p><div><p className="text-[13px] leading-5 text-ink-2">Overall AQI</p>{aqi != null && <p className="flex items-center gap-2 text-base font-medium leading-6 text-ink"><i className="h-2.5 w-2.5 rounded-[2px]" style={{ background: bandFor(aqi).color }}/>{bandFor(aqi).label}</p>}</div></div>
@@ -102,7 +112,7 @@ export default function DashboardPage() {
     <div className="mt-4"><StationForecast/></div>
 
     <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <IncidentQueue items={incidents.data ?? []} loading={incidents.isLoading}/>
+      <div className="grid min-w-0 gap-4"><IncidentQueue items={incidents.data ?? []} loading={incidents.isLoading}/><ResolvedIncidents items={incidents.data ?? []}/></div>
       <RecentReports items={reportQuery.data ?? []} loading={reportQuery.isLoading}/>
     </div>
 

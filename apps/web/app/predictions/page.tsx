@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AqiReading, EmptyState, PageHeader, Segmented } from '@/components/ui';
 import { StationForecast } from '@/features/predictions/StationForecast';
+import { siteConfig } from '@/config/site';
 import { usePredictions, useSensors } from '@/hooks/use-data';
 import { aqiBands, placeName } from '@/lib/aqi';
 import type { Prediction, Sensor } from '@/types/api';
@@ -30,7 +31,7 @@ export default function PredictionsPage() {
   return <div className="page-wrap">
     <PageHeader title="Forecast" description="Expected AQI over the next 72 hours"/>
     <StationForecast/>
-    <section className="panel mt-4"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><h2 className="panel-title">Central Delhi, in {horizon} hours</h2><Segmented label="Forecast horizon" options={horizons} value={horizon} onChange={setHorizon}/></div>
+    <section className="panel mt-4"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><h2 className="panel-title">Central {siteConfig.city}, in {horizon} hours</h2><Segmented label="Forecast horizon" options={horizons} value={horizon} onChange={setHorizon}/></div>
       {predictions.length ? <><div className="hidden gap-x-6 border-t border-line px-5 py-3 text-[13px] text-ink-3 md:grid md:grid-cols-[minmax(120px,1fr)_160px_minmax(160px,2fr)_88px_112px]"><span>Place</span><span>Expected AQI</span><span>On the 0–500 scale</span><span>Range</span><span className="text-right">PM2.5</span></div><ul className="divide-y divide-line border-t border-line">{predictions.map((item) => <PredictionRow key={item.id} item={item} sensors={sensors}/>)}</ul></> : <div className="border-t border-line"><EmptyState message={query.isLoading ? 'Loading forecast…' : query.error?.message || 'No forecast for this area and time yet'}/></div>}
     </section>
   </div>;

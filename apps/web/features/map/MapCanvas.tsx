@@ -4,6 +4,7 @@ import { LocateFixed, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import { AqiReading, AqiScale, LoadingSkeleton, Segmented, horizonOptions } from '@/components/ui';
+import { siteConfig } from '@/config/site';
 import { useHotspots, useIncidents, useInterventions, useObservations, usePredictions, useSensors } from '@/hooks/use-data';
 import { bandFor, formatCoordinates, latestReadings, riskOutOf100, severityColor } from '@/lib/aqi';
 import { count, formatDateTime, humanize } from '@/lib/format';
@@ -11,7 +12,7 @@ import type { Coordinates, Sensor } from '@/types/api';
 
 type Layers = { sensors: boolean; risk: boolean; predictions: boolean; interventions: boolean };
 const layerLabels: Record<keyof Layers, string> = { sensors: 'Stations', risk: 'Risk', predictions: 'Forecast', interventions: 'Crews' };
-const delhi: [number, number] = [28.614, 77.209];
+const { lat, lng, zoom } = siteConfig.defaultMapCenter;
 
 export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; query?: string }) {
   const [predictionHorizon, setPredictionHorizon] = useState(24);
@@ -52,7 +53,7 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
     let cancelled = false;
     void import('leaflet').then((L) => {
       if (cancelled || !containerRef.current) return;
-      const map = L.map(containerRef.current, { zoomControl: false, scrollWheelZoom: !compact }).setView(delhi, 10);
+      const map = L.map(containerRef.current, { zoomControl: false, scrollWheelZoom: !compact }).setView([lat, lng], zoom);
       map.attributionControl.setPrefix(false);
       L.tileLayer(process.env.NEXT_PUBLIC_OSM_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© OpenStreetMap contributors', maxZoom: 19,
@@ -79,7 +80,7 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
     const L = leafletRef.current;
     if (!mapReady || !L || framedRef.current || !sensors.length) return;
     framedRef.current = true;
-    mapRef.current?.fitBounds(L.latLngBounds(sensors.map((sensor) => [sensor.location.latitude, sensor.location.longitude])), { padding: [48, 48], maxZoom: 12, animate: false });
+    mapRef.current?.fitBounds(L.latLngBounds(sensors.map((sensor) => [sensor.location.latitude, sensor.location.longitude])), { padding: [48, 48], maxZoom: 13, animate: false });
   }, [mapReady, sensors]);
 
   useEffect(() => {
