@@ -22,7 +22,8 @@ export class ClimaxApiClient {
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl;
-    this.timeoutMs = config.timeoutMs ?? 10_000;
+    // The first request after a quiet spell also waits for the API and its database to wake.
+    this.timeoutMs = config.timeoutMs ?? 30_000;
     this.http = axios.create({ baseURL: this.baseUrl, timeout: this.timeoutMs });
     this.http.interceptors.request.use((request) => {
       if (typeof window !== 'undefined') {
