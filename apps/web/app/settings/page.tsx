@@ -1,16 +1,27 @@
 'use client';
 
-import { Bell, Check, Globe2, Save, Shield } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { PageHeader } from '@/components/ui';
+import { ErrorNote, PageHeader } from '@/components/ui';
 import { useCurrentUser } from '@/hooks/use-data';
 import { apiClient } from '@/lib/api-client';
+import { humanize } from '@/lib/format';
 import type { User } from '@/types/api';
 
 export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const user = useCurrentUser(); const client = useQueryClient();
   const update = useMutation({ mutationFn: async (language: string) => { if (!user.data) throw new Error('User profile is unavailable'); return (await apiClient.request<User>(`/users/${user.data.id}`, { method: 'PATCH', body: JSON.stringify({ preferred_language: language }) })).data; }, onSuccess: async () => { await client.invalidateQueries({ queryKey: ['current-user'] }); setSaved(true); } });
-  return <div className="page-wrap max-w-5xl"><PageHeader eyebrow="Account" title="Settings" description="Manage language, notification channels, and environmental alert preferences."/><form onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); update.mutate(String(form.get('preferred_language'))); }} className="grid gap-5 lg:grid-cols-[220px_1fr]"><nav className="surface-panel h-fit p-2"><button type="button" className="flex w-full items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2.5 text-left text-xs text-emerald-300"><Bell size={15}/>Notifications</button><button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-400 hover:bg-slate-800"><Globe2 size={15}/>Language & region</button><button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-slate-400 hover:bg-slate-800"><Shield size={15}/>Privacy & security</button></nav><section className="surface-panel p-5 sm:p-6"><h2 className="font-semibold text-white">Notification preferences</h2><p className="mt-1 text-xs text-slate-500">Choose which ClimaX operational updates reach you.</p><label className="field-label mt-6">Preferred language<select name="preferred_language" className="input max-w-sm" defaultValue={user.data?.preferred_language || 'en'}><option value="en">English</option><option value="hi">Hindi</option></select></label><div className="mt-6 divide-y divide-slate-800 border-y border-slate-800"><label className="flex cursor-pointer items-start gap-3 py-4"><input type="checkbox" defaultChecked className="mt-0.5 h-4 w-4 accent-emerald-400"/><span><strong className="block text-sm text-slate-200">Critical AQI notifications</strong><small className="mt-1 block text-xs text-slate-500">Immediate warnings when local air quality reaches hazardous thresholds.</small></span></label><label className="flex cursor-pointer items-start gap-3 py-4"><input type="checkbox" defaultChecked className="mt-0.5 h-4 w-4 accent-emerald-400"/><span><strong className="block text-sm text-slate-200">Incident status updates</strong><small className="mt-1 block text-xs text-slate-500">Progress notifications for reports and incidents you follow.</small></span></label><label className="flex cursor-pointer items-start gap-3 py-4"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-400"/><span><strong className="block text-sm text-slate-200">Weekly environmental digest</strong><small className="mt-1 block text-xs text-slate-500">A concise summary of trends, interventions, and outcomes.</small></span></label></div><div className="mt-6 flex items-center gap-3"><button disabled={update.isPending} className="primary-button"><Save size={15}/>{update.isPending ? 'Saving…' : 'Save preferences'}</button>{saved && <p className="flex items-center gap-1.5 text-sm text-emerald-300"><Check size={15}/>Preferences saved</p>}{update.error && <p className="text-sm text-red-300">{update.error.message}</p>}</div></section></form></div>;
+  return <div className="page-wrap"><div className="max-w-2xl">
+    <PageHeader title="Settings"/>
+    <section className="panel p-5"><h2 className="panel-title">Account</h2><dl className="mt-4 grid grid-cols-[96px_1fr] gap-y-3 text-sm"><dt className="text-ink-3">Name</dt><dd>{user.data?.full_name ?? '–'}</dd><dt className="text-ink-3">Email</dt><dd className="break-all">{user.data?.email ?? '–'}</dd><dt className="text-ink-3">Role</dt><dd>{user.data ? humanize(user.data.role) : '–'}</dd></dl></section>
+    <form onSubmit={(event) => { event.preventDefault(); setSaved(false); update.mutate(String(new FormData(event.currentTarget).get('preferred_language'))); }} className="panel mt-4 p-5">
+      <h2 className="panel-title">Language</h2>
+      {/* Keyed so the saved value is applied once the profile loads. */}
+      <label className="field-label mt-4">Preferred language<select key={user.data?.preferred_language} name="preferred_language" className="input max-w-xs" defaultValue={user.data?.preferred_language || 'en'} onChange={() => setSaved(false)}><option value="en">English</option><option value="hi">Hindi</option></select></label>
+      <div className="mt-5 flex items-center gap-4"><button disabled={update.isPending || !user.data} className="primary-button">{update.isPending ? 'Saving…' : 'Save'}</button>{saved && <p role="status" className="flex items-center gap-2 text-sm text-ink-2"><Check size={16}/>Saved</p>}</div>
+      {update.error && <ErrorNote>{update.error.message}</ErrorNote>}
+    </form>
+  </div></div>;
 }
