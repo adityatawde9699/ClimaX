@@ -7,6 +7,9 @@ from sqlalchemy import select
 from core.config import settings
 from models.entities import Incident, Organization, RiskAssessment
 
+# Sites within the search radius at which the sensitive-site term reaches its full weight.
+RECEPTORS_AT_FULL_WEIGHT = 5
+
 
 class RiskService:
     async def evaluate(
@@ -14,12 +17,13 @@ class RiskService:
         session,
         latitude: float,
         longitude: float,
-        aqi: float = 100,
-        receptors: int = 0,
+        aqi: float,
+        receptors: int,
         population_density: float = 0.5,
+        dominant_pollutant: str = "PM2.5",
     ) -> RiskAssessment:
         normalized = min(aqi / 500, 1)
-        sensitivity = min(receptors / 10, 1)
+        sensitivity = min(receptors / RECEPTORS_AT_FULL_WEIGHT, 1)
         score = normalized * 0.4 + sensitivity * 0.35 + population_density * 0.25
         severity = (
             "CRITICAL"
@@ -38,6 +42,7 @@ class RiskService:
             severity=severity,
             population_vulnerability_index=sensitivity,
             sensitive_receptors_count=receptors,
+            dominant_pollutant=dominant_pollutant,
             calculated_at=datetime.now(UTC),
         )
         session.add(item)
