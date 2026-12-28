@@ -9,11 +9,11 @@ current forecasts are live, from Open-Meteo.
 
 ## Before you start
 
-1. Reset the demo: restart the API service on Render, or run
-   `PYTHONPATH=apps/api python scripts/seed-demo.py` locally. Do this within
-   the hour before the demo so the readings are current.
-2. On Render's free plan, open `/health` a few minutes early to wake the API.
-   Waking also resets the demo, so do not let it sleep halfway through.
+1. Reset the demo within the hour before you present, so the readings are
+   current: run `PYTHONPATH=apps/api python scripts/seed-demo.py` with the demo
+   database's URLs. Vercel does not do this for you. Render does it at every
+   start, which includes waking from sleep on the free plan.
+2. Open the API's `/health` a few minutes early to wake it.
 3. Open `/login` and choose **Authority**. You should land on the dashboard,
    with "All feeds responding" at the bottom right.
 4. To present in Marathi, choose it under **Settings** and save. Titles,

@@ -67,6 +67,13 @@ redeploy it, because `NEXT_PUBLIC_*` variables are baked in at build time:
 | `NEXT_PUBLIC_API_URL` | `https://YOUR-API-DOMAIN/api/v1` |
 | `NEXT_PUBLIC_DEMO_MODE` | `true` |
 
+Set `NEXT_PUBLIC_API_URL` for the Preview environment as well, or the web build
+of every pull request fails. Previews also need their own HTTPS origin in the
+API's `CORS_ORIGINS`.
+
+The seed's readings are timed from the hour it runs. Run it again shortly before
+each demo.
+
 The browser calls the API's HTTPS host directly. FastAPI allows the exact web
 origin through CORS. For local development, `apps/web/.env` instead points to
 `http://localhost:8000/api/v1`, while Next.js runs on `localhost:3000`.
