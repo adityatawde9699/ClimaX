@@ -28,7 +28,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check apps/api services scripts tests infrastructure/database/alembic
       - run: alembic -c infrastructure/database/alembic.ini upgrade head
-      - run: python scripts/seed-db.py --env development
+      - run: PYTHONPATH=apps/api python scripts/seed-demo.py
       - run: python scripts/benchmark-spatial.py
       - run: pytest tests --cov=apps/api/services --cov-fail-under=80
       - run: alembic -c infrastructure/database/alembic.ini downgrade -1
