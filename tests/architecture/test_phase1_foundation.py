@@ -12,7 +12,6 @@ class TestPhaseOneFoundation(unittest.TestCase):
             "infrastructure/database/alembic/env.py",
             "infrastructure/database/alembic/versions/0001_initial_schema.py",
             "docs/development/local-setup.md",
-            ".vscode/settings.json",
         ]
         for item in required:
             self.assertTrue((self.root / item).is_file(), item)

@@ -1,17 +1,21 @@
 'use client';
 
-import { Bell, BellRing, CheckCircle2, MapPin, ShieldCheck } from 'lucide-react';
 import { useAlerts } from '@/hooks/use-data';
-import { EmptyState, PageHeader, SeverityIndicator } from '@/components/ui';
-
-type Alert = { id: string; title: string; message: string; severity: string; is_dispatched: boolean };
+import { EmptyState, ErrorNote, PageHeader, SeverityIndicator, StatStrip } from '@/components/ui';
+import { formatDateTime, humanize } from '@/lib/format';
 
 export default function AlertsPage() {
   const query = useAlerts();
-  const alerts = (query.data ?? []) as Alert[];
+  const alerts = query.data ?? [];
+  const sent = alerts.filter((alert) => alert.is_dispatched).length;
   return <div className="page-wrap">
-    <PageHeader eyebrow="Public safety" title="Alert history" description="Monitor active air-quality warnings, health advisories, and municipal response notices." actions={<button className="secondary-button"><Bell size={15}/>Notification preferences</button>}/>
-    <div className="mb-6 grid gap-3 sm:grid-cols-3"><section className="surface-panel p-4"><p className="text-xs text-slate-500">Active alerts</p><p className="mt-2 font-mono text-2xl font-bold text-red-400">{alerts.length}</p></section><section className="surface-panel p-4"><p className="text-xs text-slate-500">Dispatched alerts</p><p className="mt-2 font-mono text-2xl font-bold text-sky-400">{(query.data ?? []).filter((alert) => alert.is_dispatched).length}</p></section><section className="surface-panel p-4"><p className="text-xs text-slate-500">Alert service</p><p className={`mt-2 flex items-center gap-2 text-sm font-semibold ${query.isError ? 'text-red-400' : 'text-emerald-400'}`}><ShieldCheck size={18}/>{query.isError ? 'Unavailable' : 'Connected'}</p></section></div>
-    <div className="space-y-3">{alerts.length ? alerts.map((alert) => <article key={alert.id} className="surface-panel p-5 transition hover:border-slate-700"><div className="flex flex-wrap items-start justify-between gap-3"><div><SeverityIndicator severity={alert.severity}/><h2 className="mt-3 font-semibold text-white">{alert.title}</h2><p className="mt-1 text-sm leading-6 text-slate-400">{alert.message}</p></div><span className="flex items-center gap-1.5 text-xs text-slate-500"><MapPin size={13}/>Regional</span></div></article>) : <div className="surface-panel"><EmptyState icon={<span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-500/10 text-emerald-400"><CheckCircle2/></span>} message={query.isLoading ? 'Checking the alert network…' : 'No active alerts for your area.'} cta={<button className="secondary-button"><BellRing size={15}/>Manage alert radius</button>}/></div>}</div>
+    <PageHeader title="Alerts" description="Active air quality warnings and health advisories"/>
+    <StatStrip items={[
+      { label: 'Active', value: alerts.length },
+      { label: 'Sent', value: sent, note: alerts.length > sent ? `${alerts.length - sent} waiting` : undefined },
+      { label: 'Alert service', value: query.isError ? 'Unavailable' : query.isLoading ? 'Checking' : 'Connected' },
+    ]}/>
+    {query.error && <ErrorNote>{query.error.message}</ErrorNote>}
+    <section className="panel mt-4">{alerts.length ? <ul className="divide-y divide-line">{alerts.map((alert) => <li key={alert.id} className="grid gap-x-6 gap-y-2 px-5 py-5 md:grid-cols-[112px_minmax(0,1fr)_auto]"><SeverityIndicator severity={alert.severity}/><div><h2 className="text-base font-medium leading-6 text-ink">{alert.title}</h2><p className="mt-1 max-w-2xl text-sm leading-5 text-ink-2">{alert.message}</p></div><p className="text-[13px] leading-5 text-ink-3 md:text-right">{formatDateTime(alert.created_at)}<br className="hidden md:block"/><span className="md:hidden"> · </span>{humanize(alert.channel)}</p></li>)}</ul> : <EmptyState message={query.isLoading ? 'Loading alerts…' : 'No active alerts'}/>}</section>
   </div>;
 }

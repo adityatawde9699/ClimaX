@@ -1,51 +1,83 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Check } from 'lucide-react';
+import { isValidElement, useMemo, useState, type ReactNode } from 'react';
+import { aqiBands, bandFor, bandIndex, severityColor } from '@/lib/aqi';
+import { humanize } from '@/lib/format';
+import { useLabels } from '@/lib/labels';
 
-const aqiBands = [
-  [50, 'Good', 'bg-emerald-950 text-emerald-300 border-emerald-700'],
-  [100, 'Satisfactory', 'bg-lime-950 text-lime-300 border-lime-700'],
-  [200, 'Moderate', 'bg-amber-950 text-amber-300 border-amber-700'],
-  [300, 'Poor', 'bg-orange-950 text-orange-300 border-orange-700'],
-  [400, 'Very Poor', 'bg-red-950 text-red-300 border-red-700'],
-  [Infinity, 'Severe', 'bg-rose-950 text-rose-200 border-rose-700'],
-] as const;
+/** Six steps, one per CPCB band, lit up to the band the reading falls in. */
+export function AqiTick({ aqi }: { aqi: number }) {
+  const index = bandIndex(aqi);
+  return <span aria-hidden="true" className="inline-flex shrink-0 gap-0.5">{aqiBands.map((band, step) => <i key={band.label} className="h-3 w-1 rounded-[1px]" style={{ background: step <= index ? aqiBands[index].color : 'rgba(237,237,237,.14)' }}/>)}</span>;
+}
 
-export function AqiBadge({ aqi }: { aqi: number }) {
-  const [limit, label, className] = aqiBands.find(([limit]) => aqi <= limit) ?? aqiBands[5];
-  return <span title={`AQI ${aqi} (${label})`} className={`inline-flex rounded-full border px-2 py-1 text-xs font-semibold ${className}`}>{aqi} · {label}</span>;
+export function AqiReading({ aqi }: { aqi: number }) {
+  const { t } = useLabels();
+  return <span className="inline-flex items-center gap-2 text-[13px]"><AqiTick aqi={aqi}/><span className="font-mono font-medium tabular-nums text-ink">{Math.round(aqi)}</span><span className="text-ink-2">{t(bandFor(aqi).label)}</span></span>;
+}
+
+/** The full CPCB scale as a legend. */
+export function AqiScale() {
+  return <div className="flex gap-0.5" role="img" aria-label="AQI scale: good to 50, satisfactory to 100, moderate to 200, poor to 300, very poor to 400, severe above">{aqiBands.map((band) => <span key={band.label} className="min-w-0 flex-1" title={`${band.label}, ${band.range}`}><i className="block h-1 rounded-[1px]" style={{ background: band.color }}/><span className="mt-1 block font-mono text-[11px] leading-4 text-ink-2">{band.max === Infinity ? '400+' : band.max}</span></span>)}</div>;
 }
 
 export function TierBadge({ tier }: { tier: 'OBSERVED' | 'INFERRED' | 'PREDICTED' | 'VERIFIED' }) {
-  const styles = { OBSERVED: 'border-emerald-700 bg-emerald-950 text-emerald-300', INFERRED: 'border-indigo-700 bg-indigo-950 text-indigo-300', PREDICTED: 'border-cyan-700 bg-cyan-950 text-cyan-300', VERIFIED: 'border-blue-700 bg-blue-950 text-blue-200' };
-  return <span className={`inline-flex rounded-full border px-2 py-1 text-xs font-semibold ${styles[tier]}`}>{tier}</span>;
+  return <span className="inline-flex rounded-sm border border-line-strong px-1.5 text-xs leading-5 text-ink-2">{humanize(tier)}</span>;
 }
 
 export function SeverityIndicator({ severity }: { severity: string }) {
+  const { t } = useLabels();
   const critical = severity === 'CRITICAL';
-  const color = critical ? 'bg-rose-500' : severity === 'HIGH' || severity === 'VERY_HIGH' ? 'bg-orange-400' : severity === 'MODERATE' ? 'bg-amber-400' : 'bg-sky-400';
-  return <span className="inline-flex items-center gap-2 text-xs font-medium"><i className={`h-2 w-2 rounded-full ${color} ${critical ? 'animate-pulse' : ''}`} />{severity.replace('_', ' ')}</span>;
-}
-
-export function MetricCard({ label, value, unit, trend }: { label: string; value: string | number; unit?: string; trend?: string }) {
-  return <section className="rounded-lg border border-climax-border bg-climax-surface p-4 shadow-low"><p className="text-xs uppercase tracking-wider text-slate-400">{label}</p><p className="mt-2 font-mono text-3xl font-bold text-white">{value}<span className="ml-1 text-sm font-normal text-slate-400">{unit}</span></p>{trend && <p className="mt-2 text-xs text-emerald-400">{trend}</p>}</section>;
+  return <span className={`inline-flex items-center gap-2 whitespace-nowrap text-[13px] ${critical ? 'font-medium text-ink' : 'text-ink-2'}`}><i className={`h-2 w-2 ${critical ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`} style={{ background: severityColor(severity) }}/>{t(humanize(severity))}</span>;
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const done = ['RESOLVED', 'COMPLETED', 'MITIGATED'].includes(status);
-  return <span className={`rounded-full border px-2 py-1 text-xs ${done ? 'border-emerald-700 bg-emerald-950 text-emerald-300' : 'border-amber-700 bg-amber-950 text-amber-300'}`}>{status.replace('_', ' ')}</span>;
+  const { t } = useLabels();
+  const done = ['RESOLVED', 'COMPLETED', 'MITIGATED', 'VERIFIED', 'VALID'].includes(status);
+  const waiting = ['OPEN', 'SUBMITTED', 'INACTIVE', 'DISMISSED'].includes(status);
+  return <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-2"><span className="grid w-3 place-items-center">{done ? <Check size={14}/> : <i className={`h-2 w-2 rounded-full border border-ink-2 ${waiting ? '' : 'bg-ink-2'}`}/>}</span>{t(humanize(status))}</span>;
 }
 
-export function LoadingSkeleton({ className = '' }: { className?: string }) { return <div className={`animate-pulse rounded bg-slate-800 ${className}`} aria-label="Loading" />; }
-export function EmptyState({ icon, message, cta }: { icon: ReactNode; message: string; cta?: ReactNode }) { return <div className="rounded-lg border border-dashed border-climax-border p-8 text-center text-slate-400"><div className="mb-3 text-2xl">{icon}</div><p>{message}</p>{cta && <div className="mt-4">{cta}</div>}</div>; }
+export type Stat = { label: string; value: ReactNode; note?: ReactNode };
 
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: ReactNode }) {
-  return <header className="page-header"><div>{eyebrow && <p className="page-eyebrow">{eyebrow}</p>}<h1 className="page-title">{title}</h1>{description && <p className="page-description">{description}</p>}</div>{actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}</header>;
+const statColumns: Record<number, string> = { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 xl:grid-cols-4' };
+
+export function StatStrip({ items }: { items: Stat[] }) {
+  return <dl className={`panel grid gap-px overflow-hidden bg-line ${statColumns[items.length] ?? ''}`}>{items.map((item) => <div key={item.label} className="bg-card px-5 py-4"><dt className="text-[13px] leading-5 text-ink-2">{item.label}</dt><dd className="mt-2 text-[28px] font-medium leading-8 tabular-nums text-ink">{item.value}</dd>{item.note && <dd className="mt-1 text-[13px] leading-5 text-ink-3">{item.note}</dd>}</div>)}</dl>;
 }
 
-export function DataTable({ columns, rows }: { columns: string[]; rows: ReactNode[][] }) {
+export function Segmented<T extends string | number>({ label, options, value, onChange }: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return <div role="group" aria-label={label} className="flex w-fit rounded-lg border border-line bg-sunken p-0.5">{options.map((option) => <button type="button" key={option.value} aria-pressed={value === option.value} onClick={() => onChange(option.value)} className={`h-7 rounded-md px-3 text-[13px] transition-colors ${value === option.value ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}>{option.label}</button>)}</div>;
+}
+
+export const horizonOptions = [{ value: 6, label: '6 h' }, { value: 24, label: '24 h' }, { value: 72, label: '72 h' }] as const;
+
+export function LoadingSkeleton({ className = '' }: { className?: string }) { return <div role="status" className={`rounded-xl bg-card ${className}`} aria-label="Loading"/>; }
+
+export function EmptyState({ message, cta }: { message: string; cta?: ReactNode }) {
+  return <div className="px-5 py-8 text-sm text-ink-2"><p className="max-w-md">{message}</p>{cta && <div className="mt-4">{cta}</div>}</div>;
+}
+
+export function ErrorNote({ children }: { children: ReactNode }) {
+  return <p role="alert" className="mt-4 rounded-lg border border-danger/30 px-3 py-2 text-[13px] leading-5 text-danger">{children}</p>;
+}
+
+export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+  return <header className="page-header"><div><h1 className="page-title">{title}</h1>{description && <p className="page-description">{description}</p>}</div>{actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}</header>;
+}
+
+/** Plain text of a table cell, so badge cells sort and export by their value. */
+export function cellText(cell: ReactNode): string {
+  if (isValidElement<{ status?: string; severity?: string; aqi?: number }>(cell)) return String(cell.props.status ?? cell.props.severity ?? cell.props.aqi ?? '');
+  return cell == null ? '' : String(cell);
+}
+
+export function DataTable({ columns, rows, numeric = [] }: { columns: string[]; rows: ReactNode[][]; numeric?: string[] }) {
   const [sortBy, setSortBy] = useState(0); const [ascending, setAscending] = useState(true); const [page, setPage] = useState(0); const pageSize = 10;
-  const sorted = useMemo(() => [...rows].sort((left, right) => `${left[sortBy]}`.localeCompare(`${right[sortBy]}`) * (ascending ? 1 : -1)), [rows, sortBy, ascending]);
-  const visible = sorted.slice(page * pageSize, page * pageSize + pageSize); const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-  return <div className="overflow-x-auto rounded-lg border border-climax-border"><table className="w-full text-left text-sm"><thead className="bg-climax-subtle text-xs uppercase tracking-wider text-slate-400"><tr>{columns.map((column, index) => <th className="px-4 py-3" key={column}><button onClick={() => { setAscending(index === sortBy ? !ascending : true); setSortBy(index); setPage(0); }} className="hover:text-white">{column}{sortBy === index ? (ascending ? ' ↑' : ' ↓') : ''}</button></th>)}</tr></thead><tbody>{visible.map((row, index) => <tr className="border-t border-climax-border text-slate-200" key={index}>{row.map((cell, cellIndex) => <td className="px-4 py-3" key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table>{pages > 1 && <div className="flex items-center justify-between border-t border-climax-border px-4 py-2 text-xs text-slate-400"><span>Page {page + 1} of {pages}</span><div className="flex gap-2"><button disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><button disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>Next</button></div></div>}</div>;
+  const sorted = useMemo(() => [...rows].sort((left, right) => cellText(left[sortBy]).localeCompare(cellText(right[sortBy]), undefined, { numeric: true }) * (ascending ? 1 : -1)), [rows, sortBy, ascending]);
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize)); const current = Math.min(page, pages - 1);
+  const visible = sorted.slice(current * pageSize, current * pageSize + pageSize);
+  const align = (column: string) => numeric.includes(column) ? 'text-right font-mono tabular-nums' : '';
+  return <div className="panel overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-left text-[13px]"><thead className="border-b border-line text-ink-2"><tr>{columns.map((column, index) => <th className={`whitespace-nowrap px-5 py-3 font-normal ${numeric.includes(column) ? 'text-right' : ''}`} key={column} aria-sort={sortBy === index ? (ascending ? 'ascending' : 'descending') : undefined}><button type="button" onClick={() => { setAscending(index === sortBy ? !ascending : true); setSortBy(index); setPage(0); }} className={`inline-flex items-center gap-1 transition-colors hover:text-ink ${sortBy === index ? 'text-ink' : ''}`}>{column}{sortBy === index && (ascending ? <ArrowUp size={14}/> : <ArrowDown size={14}/>)}</button></th>)}</tr></thead><tbody>{visible.map((row, index) => <tr className="border-t border-line text-ink transition-colors first:border-t-0 hover:bg-raised/50" key={index}>{row.map((cell, cellIndex) => <td className={`px-5 py-3 ${align(columns[cellIndex])}`} key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>{pages > 1 && <div className="flex items-center justify-between border-t border-line px-5 py-3 text-[13px] text-ink-2"><span>Page {current + 1} of {pages}</span><div className="flex gap-2"><button type="button" className="secondary-button" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button><button type="button" className="secondary-button" disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>Next</button></div></div>}</div>;
 }

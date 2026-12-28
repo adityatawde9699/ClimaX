@@ -3,11 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from repositories.interventions import InterventionRepository, Pm25Averages
 
 from core.config import settings
 from services.alert_service import AlertService
 from services.base import BaseService
-from services.measurement_service import MeasurementService
+from services.measurement_service import MeasurementService, summarise
 from services.observation_service import ObservationService
 from services.prediction_service import PredictionService
 from services.risk_service import RiskService
@@ -48,7 +49,8 @@ async def test_observation_query_applies_filters():
 
 
 @pytest.mark.asyncio
-async def test_prediction_service_persists_provider_output():
+async def test_prediction_service_persists_provider_output(monkeypatch):
+    monkeypatch.setattr(settings, "VERTEX_AI_ENDPOINT_POLLUTION_PREDICTION", "endpoint-1")
     repository = SimpleNamespace(create=AsyncMock(side_effect=lambda data: data))
     service = PredictionService(repository)
     service.vertex.query_plume_prediction = AsyncMock(
@@ -74,18 +76,27 @@ async def test_prediction_service_persists_provider_output():
 
 
 @pytest.mark.asyncio
-async def test_measurement_uses_real_pre_and_post_observations():
-    session = SimpleNamespace(
-        scalar=AsyncMock(side_effect=[100.0, 80.0]),
-        add=Mock(),
-        commit=AsyncMock(),
-        refresh=AsyncMock(),
-    )
-    intervention = SimpleNamespace(id="intervention-1", dispatched_at=datetime.now(UTC))
+async def test_measurement_records_window_averages(monkeypatch):
+    averages = AsyncMock(return_value=[Pm25Averages("intervention-1", 100.0, 6, 80.0, 18)])
+    monkeypatch.setattr(InterventionRepository, "pm25_averages", averages)
+    session = SimpleNamespace(add=Mock(), commit=AsyncMock(), refresh=AsyncMock())
+    intervention = SimpleNamespace(id="intervention-1")
     measurement = await MeasurementService().record_from_observations(session, intervention)
     assert measurement is not None
     assert measurement.delta_pm25_percent == -20.0
-    assert measurement.is_statistically_significant is True
+    assert measurement.evaluation_window_hours == 24
+
+    averages.return_value = [Pm25Averages("intervention-1", 100.0, 6, None, 0)]
+    assert await MeasurementService().record_from_observations(session, intervention) is None
+
+
+def test_measurement_change_needs_both_windows():
+    result = summarise(Pm25Averages("one", 100.0, 6, 70.0, 18))
+    assert (result.delta_pm25, result.delta_pm25_percent) == (-30.0, -30.0)
+    waiting = summarise(Pm25Averages("one", 100.0, 6, None, 0))
+    assert (waiting.delta_pm25, waiting.delta_pm25_percent) == (None, None)
+    from_zero = summarise(Pm25Averages("one", 0.0, 1, 5.0, 1))
+    assert (from_zero.delta_pm25, from_zero.delta_pm25_percent) == (5.0, None)
 
 
 @pytest.mark.asyncio

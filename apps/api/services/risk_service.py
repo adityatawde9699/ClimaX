@@ -7,6 +7,27 @@ from sqlalchemy import select
 from core.config import settings
 from models.entities import Incident, Organization, RiskAssessment
 
+# Sites within the search radius at which the sensitive-site term reaches its full weight.
+RECEPTORS_AT_FULL_WEIGHT = 5
+
+
+def sensitivity_index(receptors: int) -> float:
+    return min(receptors / RECEPTORS_AT_FULL_WEIGHT, 1)
+
+
+def score_risk(aqi: float, receptors: int, population_density: float = 0.5) -> tuple[float, str]:
+    """Return the risk score, from 0 to 1, and its severity."""
+    score = (
+        min(aqi / 500, 1) * 0.4 + sensitivity_index(receptors) * 0.35 + population_density * 0.25
+    )
+    if score >= 0.8:
+        return score, "CRITICAL"
+    if score >= 0.6:
+        return score, "VERY_HIGH"
+    if score >= 0.4:
+        return score, "HIGH"
+    return score, "MODERATE"
+
 
 class RiskService:
     async def evaluate(
@@ -14,30 +35,21 @@ class RiskService:
         session,
         latitude: float,
         longitude: float,
-        aqi: float = 100,
-        receptors: int = 0,
+        aqi: float,
+        receptors: int,
         population_density: float = 0.5,
+        dominant_pollutant: str = "PM2.5",
     ) -> RiskAssessment:
-        normalized = min(aqi / 500, 1)
-        sensitivity = min(receptors / 10, 1)
-        score = normalized * 0.4 + sensitivity * 0.35 + population_density * 0.25
-        severity = (
-            "CRITICAL"
-            if score >= 0.8
-            else "VERY_HIGH"
-            if score >= 0.6
-            else "HIGH"
-            if score >= 0.4
-            else "MODERATE"
-        )
+        score, severity = score_risk(aqi, receptors, population_density)
         item = RiskAssessment(
             id=str(uuid4()),
             latitude=latitude,
             longitude=longitude,
             risk_score=score,
             severity=severity,
-            population_vulnerability_index=sensitivity,
+            population_vulnerability_index=sensitivity_index(receptors),
             sensitive_receptors_count=receptors,
+            dominant_pollutant=dominant_pollutant,
             calculated_at=datetime.now(UTC),
         )
         session.add(item)

@@ -1,11 +1,19 @@
-"""Seed a small, repeatable ClimaX demo dataset into the configured database."""
+"""Seed a repeatable ClimaX demo for Chhatrapati Sambhajinagar into the configured database.
+
+Every reading, report, forecast and incident here is sample data. Schools and hospitals are real
+places, with names and coordinates from OpenStreetMap (© OpenStreetMap contributors, ODbL).
+
+Running it again restores the demo to its starting point: rows are written by fixed ID, and
+anything added to the seeded incidents during a demo is removed.
+"""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
 
 from integrations.cache import cache
+from repositories.sensitive_sites import SensitiveSiteRepository
 from security.jwt import hash_password
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 
 from core.config import settings
 from core.database import AsyncSessionLocal
@@ -17,81 +25,144 @@ from models.entities import (
     EnvironmentalObservation,
     Incident,
     Intervention,
+    InterventionMeasurement,
     Organization,
     Prediction,
     RiskAssessment,
+    SensitiveSite,
     Sensor,
     User,
+    Verification,
+)
+from services.aqi import india_aqi
+from services.risk_service import score_risk, sensitivity_index
+
+# RISK_AUTO_INCIDENT_ORGANIZATION_ID must hold this ID for automatic incidents to open.
+DEMO_ORG_ID = "demo-org-sambhajinagar"
+DEMO_SOURCE_ID = "demo-source-sample-stations"
+STORY_INCIDENT_ID = "demo-incident-smoke"
+OPEN_INCIDENT_ID = "demo-incident-dust"
+
+ACCOUNTS = (
+    ("demo-citizen-user", "demo@climax.local", "ClimaX Demo Citizen", "CITIZEN", "ClimaXDemo2026!"),
+    (
+        "demo-authority-user",
+        "authority@climax.local",
+        "ClimaX Demo Authority",
+        "AUTHORITY",
+        "ClimaXAuthority2026!",
+    ),
+    (
+        "demo-researcher-user",
+        "researcher@climax.local",
+        "ClimaX Demo Researcher",
+        "RESEARCHER",
+        "ClimaXResearcher2026!",
+    ),
 )
 
-DEMO_ORG_ID = "demo-org-delhi"
-DEMO_SOURCE_ID = "demo-source-cpcb"
-DEMO_AUTHORITY_ID = "demo-authority-user"
-DEMO_CITIZEN_ID = "demo-citizen-user"
-DEMO_RESEARCHER_ID = "demo-researcher-user"
+# ID suffix, name, type, latitude, longitude, locality
+SITES = (
+    ("school-01", "Terana High School", "SCHOOL", 19.88577, 75.35801, "CIDCO N-6"),
+    ("school-02", "Sonamata School", "SCHOOL", 19.88520, 75.36364, "CIDCO N-6"),
+    ("school-03", "Baliram Patil School", "SCHOOL", 19.89660, 75.35768, "HUDCO N-9"),
+    ("school-04", "SBOA High School", "SCHOOL", 19.91011, 75.35259, "Harsul"),
+    ("school-05", "St. Lawrence High School", "SCHOOL", 19.87586, 75.36534, "CIDCO N-1"),
+    ("school-06", "Sant Meera School", "SCHOOL", 19.87130, 75.36200, "CIDCO N-3"),
+    ("school-07", "St. Francis De Sales High School", "SCHOOL", 19.87382, 75.34909, "Jalna Road"),
+    ("school-08", "Maratha High School", "SCHOOL", 19.88636, 75.33202, "Shahganj"),
+    ("school-09", "Podar International School", "SCHOOL", 19.85760, 75.33944, "Garkheda"),
+    ("school-10", "Sudhakar Naik School", "SCHOOL", 19.86296, 75.36246, "Garkheda"),
+    (
+        "hospital-01",
+        "Municipal Hospital for Women and Children",
+        "HOSPITAL",
+        19.89188,
+        75.35944,
+        "CIDCO N-8",
+    ),
+    ("hospital-02", "Sakolkar Charitable Hospital", "HOSPITAL", 19.88292, 75.36554, "CIDCO N-6"),
+    ("hospital-03", "MGM Medical College and Hospital", "HOSPITAL", 19.87781, 75.35431, "CIDCO N-6"),
+    (
+        "hospital-04",
+        "Government Medical College and Hospital",
+        "HOSPITAL",
+        19.89079,
+        75.31932,
+        "Panchakki",
+    ),
+    (
+        "hospital-05",
+        "Government Hospital, Bansilal Nagar",
+        "HOSPITAL",
+        19.86597,
+        75.31452,
+        "Bansilal Nagar",
+    ),
+)
+
+# Hourly PM2.5 and PM10 in µg/m³, oldest first. The last value is the current hour.
+SMOKE_PM25 = (
+    52, 55, 58, 62, 66, 74, 88, 104, 122, 136, 142, 138, 131, 118, 104, 92, 83, 76, 70, 64, 60, 56,
+    54, 52, 50, 49, 51, 54, 57, 55, 52, 49, 47, 46, 48, 50, 49, 47, 46, 44, 43, 44, 45,
+)  # fmt: skip
+SMOKE_PM10 = tuple(round(value * 1.4) for value in SMOKE_PM25)
+DUST_PM25 = (48, 47, 46, 47, 49, 52, 55, 58, 60, 62, 63, 64)
+DUST_PM10 = (105, 108, 112, 118, 126, 137, 149, 162, 174, 183, 188, 192)
+
+# ID, station code, latitude, longitude, PM2.5, PM10
+STATIONS = (
+    ("demo-sensor-cidco", "SAMPLE-CIDCO-N6", 19.8840, 75.3600, SMOKE_PM25, SMOKE_PM10),
+    ("demo-sensor-station-road", "SAMPLE-STATION-ROAD", 19.8625, 75.3120, DUST_PM25, DUST_PM10),
+)
+
+SMOKE_LOCATION = (19.8848, 75.3615)
+DUST_LOCATION = (19.8640, 75.3130)
+
+# The smoke story, in hours before the current hour. The measurement compares the 6 hours before
+# dispatch with hours 6 to 24 after it, so the after window has closed by the time of resolution.
+FORECAST_ISSUED = 38
+REPORTED = 34
+INCIDENT_OPENED = 33
+DISPATCHED = 30
+EXECUTED = 29
+COMPLETED = 27
+RESOLVED = 5
 
 
-async def existing(session, model, item_id: str):
-    return await session.get(model, item_id)
+def point(latitude: float, longitude: float) -> str:
+    return f"SRID=4326;POINT({longitude} {latitude})"
 
 
-async def seed() -> None:
-    if settings.ENVIRONMENT.lower() not in {"development", "demo"}:
-        raise RuntimeError("Demo records can only be seeded in development or demo")
-    now = datetime.now(UTC)
-    async with AsyncSessionLocal() as session:
-        organization = await existing(session, Organization, DEMO_ORG_ID)
-        if organization is None:
-            organization = Organization(
-                id=DEMO_ORG_ID,
-                name="ClimaX Delhi Environmental Operations",
-                jurisdiction_code="DL-DEMO",
-                department="Air Quality Response Cell",
-                contact_email="operations@climax.demo",
-            )
-            session.add(organization)
+class Seeder:
+    """Writes rows by ID and remembers them, so stale demo rows can be removed afterwards."""
 
-        source = await existing(session, DataSource, DEMO_SOURCE_ID)
-        if source is None:
-            source = DataSource(
-                id=DEMO_SOURCE_ID,
-                name="Demo civic sensor network",
-                source_type="SENSOR_NETWORK",
-                provider="ClimaX demo feed",
-                refresh_interval_seconds=300,
-                meta_info={"demo": True, "coverage": "Delhi NCR"},
-            )
-            session.add(source)
+    def __init__(self, session, now: datetime):
+        self.session = session
+        self.now = now
+        self.written: dict[type, set[str]] = {}
 
-        demo_accounts = (
-            (
-                DEMO_CITIZEN_ID,
-                "demo@climax.local",
-                "ClimaX Demo Citizen",
-                "CITIZEN",
-                "ClimaXDemo2026!",
-                None,
-            ),
-            (
-                DEMO_AUTHORITY_ID,
-                "authority@climax.local",
-                "ClimaX Demo Authority",
-                "AUTHORITY",
-                "ClimaXAuthority2026!",
-                DEMO_ORG_ID,
-            ),
-            (
-                DEMO_RESEARCHER_ID,
-                "researcher@climax.local",
-                "ClimaX Demo Researcher",
-                "RESEARCHER",
-                "ClimaXResearcher2026!",
-                None,
-            ),
-        )
-        account_ids = {}
-        for user_id, email, name, role, password, organization_id in demo_accounts:
-            user = await session.scalar(select(User).where(User.email == email))
+    def ago(self, hours: float) -> datetime:
+        return self.now - timedelta(hours=hours)
+
+    async def put(self, model, item_id: str, at: datetime | None = None, **values):
+        values = {"created_at": at or self.now, "updated_at": at or self.now, **values}
+        if "geom" in model.__table__.columns:
+            values["geom"] = point(values["latitude"], values["longitude"])
+        item = await self.session.get(model, item_id)
+        if item is None:
+            item = model(id=item_id, **values)
+            self.session.add(item)
+        else:
+            # Written out in full: an UPDATE without updated_at would set it to the current time.
+            await self.session.execute(update(model).where(model.id == item_id).values(**values))
+        self.written.setdefault(model, set()).add(item_id)
+
+    async def accounts(self) -> dict[str, str]:
+        ids = {}
+        for user_id, email, name, role, password in ACCOUNTS:
+            organization_id = DEMO_ORG_ID if role == "AUTHORITY" else None
+            user = await self.session.scalar(select(User).where(User.email == email))
             if user is None:
                 user = User(
                     id=user_id,
@@ -103,330 +174,320 @@ async def seed() -> None:
                     preferred_language="en",
                     is_active=True,
                 )
-                session.add(user)
+                self.session.add(user)
             elif user.role != role:
                 raise RuntimeError(f"Existing demo email {email} has the wrong role")
-            account_ids[role] = user.id
-
-        sensors = [
-            ("demo-sensor-01", "CXM-DEL-001", "Connaught Place", 28.6315, 77.2167, 168),
-            ("demo-sensor-02", "CXM-DEL-002", "Anand Vihar", 28.6469, 77.3150, 242),
-            ("demo-sensor-03", "CXM-DEL-003", "Dwarka Sector 10", 28.5823, 77.0580, 92),
-            ("demo-sensor-04", "CXM-DEL-004", "Lodhi Road", 28.5918, 77.2273, 118),
-            ("demo-sensor-05", "CXM-DEL-005", "Rohini Sector 16", 28.7363, 77.1169, 146),
-            ("demo-sensor-06", "CXM-DEL-006", "Noida Sector 62", 28.6270, 77.3649, 188),
-        ]
-        for sensor_id, external_id, _, latitude, longitude, aqi in sensors:
-            sensor = await existing(session, Sensor, sensor_id)
-            if sensor is None:
-                sensor = Sensor(
-                    id=sensor_id,
-                    data_source_id=DEMO_SOURCE_ID,
-                    external_sensor_id=external_id,
-                    sensor_type="GOVERNMENT_STATION",
-                    model_name="ClimaX AirNode v2",
-                    latitude=latitude,
-                    longitude=longitude,
-                    geom=f"SRID=4326;POINT({longitude} {latitude})",
-                    is_calibrated=True,
-                    is_active=True,
-                    last_ping_at=now - timedelta(minutes=2),
-                )
-                session.add(sensor)
             else:
-                sensor.last_ping_at = now - timedelta(minutes=2)
-            observation_id = f"demo-observation-{sensor_id[-2:]}"
-            observation = await existing(session, EnvironmentalObservation, observation_id)
-            if observation is None:
-                pm25 = round(aqi / 4.2, 1)
-                session.add(
-                    EnvironmentalObservation(
-                        id=observation_id,
-                        sensor_id=sensor_id,
-                        timestamp=now - timedelta(minutes=8),
-                        tier="OBSERVED",
-                        quality_flag="VALID",
-                        pm25=pm25,
-                        pm10=round(pm25 * 1.65, 1),
-                        no2=round(18 + aqi / 18, 1),
-                        so2=5.4,
-                        co=0.8,
-                        o3=32.0,
-                        aqi=aqi,
-                        temperature_c=27.4,
-                        humidity_percent=48.0,
-                        wind_speed_kmh=8.6,
-                        wind_direction_deg=285.0,
-                    )
-                )
-            else:
-                observation.timestamp = now - timedelta(minutes=8)
+                user.organization_id = organization_id
+            ids[role] = user.id
+        await self.session.flush()
+        return ids
 
-            for horizon, forecast_aqi in ((6, aqi + 8), (24, aqi + 22), (72, aqi - 12)):
-                prediction_id = f"demo-prediction-{sensor_id[-2:]}-{horizon}"
-                prediction = await existing(session, Prediction, prediction_id)
-                if prediction is None:
-                    predicted_pm25 = round(forecast_aqi / 4.2, 1)
-                    session.add(
-                        Prediction(
-                            id=prediction_id,
-                            sensor_id=sensor_id,
-                            latitude=latitude,
-                            longitude=longitude,
-                            forecast_timestamp=now + timedelta(hours=horizon),
-                            horizon_hours=horizon,
-                            tier="PREDICTED",
-                            predicted_pm25=predicted_pm25,
-                            predicted_aqi=forecast_aqi,
-                            confidence_interval_low=max(0, forecast_aqi - 18),
-                            confidence_interval_high=forecast_aqi + 18,
-                            explanation={
-                                "summary": "Demo forecast based on recent sensor trend and wind conditions.",
-                                "drivers": [
-                                    "PM2.5 trend",
-                                    "wind direction",
-                                    "neighbourhood baseline",
-                                ],
-                                "demo": True,
-                            },
-                        )
-                    )
-                else:
-                    prediction.forecast_timestamp = now + timedelta(hours=horizon)
+    async def remove_stale(self) -> None:
+        """Drop earlier demo rows that are no longer seeded, and changes made during a demo."""
+        session = self.session
 
-        risks = [
-            ("demo-risk-01", 28.6469, 77.3150, 0.91, "CRITICAL", 0.84, 18, "PM2.5"),
-            ("demo-risk-02", 28.6315, 77.2167, 0.73, "VERY_HIGH", 0.67, 11, "PM2.5"),
-            ("demo-risk-03", 28.6270, 77.3649, 0.66, "HIGH", 0.59, 9, "NO2"),
-            ("demo-risk-04", 28.5823, 77.0580, 0.28, "MODERATE", 0.31, 5, "PM10"),
-        ]
-        for (
-            risk_id,
-            latitude,
-            longitude,
-            score,
-            severity,
-            vulnerability,
-            receptors,
-            pollutant,
-        ) in risks:
-            risk = await existing(session, RiskAssessment, risk_id)
-            if risk is None:
-                session.add(
-                    RiskAssessment(
-                        id=risk_id,
-                        latitude=latitude,
-                        longitude=longitude,
-                        risk_score=score,
-                        severity=severity,
-                        population_vulnerability_index=vulnerability,
-                        sensitive_receptors_count=receptors,
-                        dominant_pollutant=pollutant,
-                        calculated_at=now - timedelta(minutes=12),
-                    )
-                )
-            else:
-                risk.calculated_at = now - timedelta(minutes=12)
+        def stale(model):
+            return model.id.like("demo-%") & model.id.not_in(self.written.get(model, set()))
 
-        alerts = [
-            (
-                "demo-alert-01",
-                "Very high air pollution near Anand Vihar",
-                "PM2.5 levels are elevated. Sensitive groups should reduce prolonged outdoor exposure.",
-                "VERY_HIGH",
-                4_000.0,
-            ),
-            (
-                "demo-alert-02",
-                "Traffic-related pollution detected in central Delhi",
-                "Air quality is unhealthy for sensitive groups around Connaught Place.",
-                "HIGH",
-                2_500.0,
-            ),
-            (
-                "demo-alert-03",
-                "Demo network online",
-                "Six civic sensors are reporting successfully.",
-                "LOW",
-                None,
-            ),
-        ]
-        for alert_id, title, message, severity, radius in alerts:
-            alert = await existing(session, Alert, alert_id)
-            if alert is None:
-                session.add(
-                    Alert(
-                        id=alert_id,
-                        title=title,
-                        message=message,
-                        severity=severity,
-                        channel="IN_APP",
-                        affected_radius_m=radius,
-                        is_dispatched=True,
-                        dispatched_at=now - timedelta(minutes=20),
-                        expires_at=now + timedelta(days=1),
-                    )
-                )
-            else:
-                alert.expires_at = now + timedelta(days=1)
-
-        incidents = [
-            (
-                "demo-incident-01",
-                "Anand Vihar particulate matter spike",
-                "CRITICAL",
-                "INDUSTRIAL_EMISSION",
-                28.6469,
-                77.3150,
-                "DISPATCHED",
-                0.91,
-            ),
-            (
-                "demo-incident-02",
-                "Central Delhi traffic corridor exceedance",
-                "VERY_HIGH",
-                "VEHICULAR_CONGESTION",
-                28.6315,
-                77.2167,
-                "INVESTIGATING",
-                0.73,
-            ),
-            (
-                "demo-incident-03",
-                "Noida construction dust report",
-                "HIGH",
-                "CONSTRUCTION_DUST",
-                28.6270,
-                77.3649,
-                "OPEN",
-                0.66,
-            ),
-        ]
-        for (
-            incident_id,
-            title,
-            severity,
-            category,
-            latitude,
-            longitude,
-            status,
-            risk_score,
-        ) in incidents:
-            incident = await existing(session, Incident, incident_id)
-            if incident is None:
-                session.add(
-                    Incident(
-                        id=incident_id,
-                        organization_id=DEMO_ORG_ID,
-                        title=title,
-                        status=status,
-                        severity=severity,
-                        category=category,
-                        latitude=latitude,
-                        longitude=longitude,
-                        geom=f"SRID=4326;POINT({longitude} {latitude})",
-                        assigned_officer_id=account_ids["AUTHORITY"],
-                        risk_score=risk_score,
-                        root_cause_summary="Demo incident seeded for dashboard walkthrough.",
-                    )
-                )
-            else:
-                incident.category = category
-
-        interventions = [
-            (
-                "demo-intervention-01",
-                "demo-incident-01",
-                "ROAD_WATERING",
-                "Delhi Pollution Control Committee",
-                "Dispatched water tanker and field team to suppress resuspended dust.",
-                True,
-            ),
-            (
-                "demo-intervention-02",
-                "demo-incident-02",
-                "TRAFFIC_DIVERSION",
-                "Delhi Traffic Police",
-                "Traffic management team deployed during the evening peak window.",
-                False,
-            ),
-        ]
-        for (
-            intervention_id,
-            incident_id,
-            intervention_type,
-            agency,
-            summary,
-            completed,
-        ) in interventions:
-            if await existing(session, Intervention, intervention_id) is None:
-                dispatched_at = now - timedelta(hours=3)
-                session.add(
-                    Intervention(
-                        id=intervention_id,
-                        incident_id=incident_id,
-                        intervention_type=intervention_type,
-                        dispatched_at=dispatched_at,
-                        executed_at=dispatched_at + timedelta(minutes=25),
-                        completed_at=dispatched_at + timedelta(hours=2) if completed else None,
-                        executing_agency=agency,
-                        action_summary=summary,
-                    )
-                )
-
-        report_id = "demo-report-01"
-        if await existing(session, CitizenReport, report_id) is None:
-            session.add(
-                CitizenReport(
-                    id=report_id,
-                    user_id=account_ids["CITIZEN"],
-                    tier="OBSERVED",
-                    latitude=28.6462,
-                    longitude=77.3145,
-                    geom="SRID=4326;POINT(77.3145 28.6462)",
-                    address_text="Anand Vihar, Delhi",
-                    category="OTHER",
-                    description="Visible haze and strong exhaust odour reported during the morning commute.",
-                    media_urls=[],
-                    status="UNDER_REVIEW",
-                    incident_id="demo-incident-01",
-                )
-            )
-        else:
-            report = await existing(session, CitizenReport, report_id)
-            report.user_id = account_ids["CITIZEN"]
-
-        analysis_id = "demo-analysis-01"
-        if await existing(session, AIAnalysis, analysis_id) is None:
-            session.add(
-                AIAnalysis(
-                    id=analysis_id,
-                    report_id=report_id,
-                    tier="INFERRED",
-                    classification="OTHER",
-                    explanation={
-                        "result": "Reported haze is consistent with a particulate pollution event.",
-                        "confidence": 0.87,
-                        "confidence_tier": "HIGH",
-                        "evidence": ["citizen report", "nearby sensor PM2.5", "wind direction"],
-                        "data_sources": ["demo-report-01", "demo-sensor-02"],
-                        "model": "ClimaX demo analysis",
-                        "pollution_category": "OTHER",
-                        "suggested_severity": "VERY_HIGH",
-                    },
-                    suggested_severity="VERY_HIGH",
-                    confidence_score=0.87,
-                    raw_model_response="Demo analysis record; no external inference call used.",
-                )
+        async def remove(model, condition):
+            await session.execute(
+                delete(model).where(condition).execution_options(synchronize_session=False)
             )
 
+        demo_incidents = select(Incident.id).where(Incident.id.like("demo-%"))
+        added = Intervention.incident_id.in_(demo_incidents) & Intervention.id.not_in(
+            self.written[Intervention]
+        )
+        demo_interventions = select(Intervention.id).where(
+            Intervention.incident_id.in_(demo_incidents)
+        )
+        await remove(
+            InterventionMeasurement, InterventionMeasurement.intervention_id.in_(demo_interventions)
+        )
+        await remove(Verification, Verification.incident_id.in_(demo_incidents))
+        await remove(Intervention, added)
+        await session.execute(
+            update(CitizenReport)
+            .where(CitizenReport.incident_id.in_(select(Incident.id).where(stale(Incident))))
+            .values(incident_id=None)
+        )
+        await remove(Incident, stale(Incident))
+        await remove(AIAnalysis, stale(AIAnalysis))
+        await remove(CitizenReport, stale(CitizenReport))
+        stale_sensors = select(Sensor.id).where(stale(Sensor))
+        await remove(Prediction, stale(Prediction) | Prediction.sensor_id.in_(stale_sensors))
+        await remove(
+            EnvironmentalObservation,
+            stale(EnvironmentalObservation)
+            | EnvironmentalObservation.sensor_id.in_(stale_sensors),
+        )
+        for model in (Sensor, DataSource, RiskAssessment, Alert, SensitiveSite):
+            await remove(model, stale(model))
+        # Rows a person created under an earlier demo organisation move to the current one.
+        stale_organizations = select(Organization.id).where(stale(Organization))
+        for model in (User, Incident):
+            await session.execute(
+                update(model)
+                .where(model.organization_id.in_(stale_organizations))
+                .values(organization_id=DEMO_ORG_ID)
+                .execution_options(synchronize_session=False)
+            )
+        await remove(Organization, stale(Organization))
+
+
+async def seed_stations(seeder: Seeder) -> None:
+    await seeder.put(
+        DataSource,
+        DEMO_SOURCE_ID,
+        name="Sample stations",
+        source_type="SENSOR_NETWORK",
+        provider="ClimaX sample data",
+        refresh_interval_seconds=3600,
+        is_active=True,
+        meta_info={"demo": True, "coverage": "Chhatrapati Sambhajinagar"},
+    )
+    await seeder.session.flush()
+    for sensor_id, code, latitude, longitude, pm25, pm10 in STATIONS:
+        await seeder.put(
+            Sensor,
+            sensor_id,
+            data_source_id=DEMO_SOURCE_ID,
+            external_sensor_id=code,
+            sensor_type="GOVERNMENT_STATION",
+            model_name="Sample station",
+            latitude=latitude,
+            longitude=longitude,
+            is_calibrated=True,
+            is_active=True,
+            last_ping_at=seeder.now,
+        )
+        await seeder.session.flush()
+        for hours, (fine, coarse) in enumerate(zip(reversed(pm25), reversed(pm10), strict=True)):
+            taken_at = seeder.ago(hours)
+            await seeder.put(
+                EnvironmentalObservation,
+                f"{sensor_id}-{hours:02d}",
+                at=taken_at,
+                sensor_id=sensor_id,
+                timestamp=taken_at,
+                tier="OBSERVED",
+                quality_flag="VALID",
+                pm25=float(fine),
+                pm10=float(coarse),
+                aqi=float(india_aqi(fine, coarse)[0]),
+            )
+
+
+async def seed_smoke_story(seeder: Seeder, account_ids: dict[str, str]) -> None:
+    """A citizen's report of smoke near a school, through to resolution."""
+    latitude, longitude = SMOKE_LOCATION
+    issued_at = seeder.ago(FORECAST_ISSUED)
+    for horizon, pm25 in ((6, 139.0), (24, 118.0), (72, 84.0)):
+        await seeder.put(
+            Prediction,
+            f"demo-prediction-smoke-{horizon}",
+            at=issued_at,
+            sensor_id="demo-sensor-cidco",
+            latitude=STATIONS[0][2],
+            longitude=STATIONS[0][3],
+            forecast_timestamp=issued_at + timedelta(hours=horizon),
+            horizon_hours=horizon,
+            tier="PREDICTED",
+            predicted_pm25=pm25,
+            predicted_aqi=float(india_aqi(pm25)[0]),
+            confidence_interval_low=None,
+            confidence_interval_high=None,
+            explanation={"summary": "Sample forecast", "dominant_pollutant": "PM2.5", "demo": True},
+        )
+    await seeder.put(
+        Alert,
+        "demo-alert-forecast",
+        at=issued_at,
+        title="PM2.5 forecast to rise near CIDCO N-6",
+        message=(
+            "PM2.5 was forecast to reach 139 µg/m³ within 6 hours. "
+            "Schools nearby were advised to keep children indoors."
+        ),
+        severity="HIGH",
+        channel="IN_APP",
+        affected_radius_m=2000.0,
+        is_dispatched=True,
+        dispatched_at=issued_at,
+        expires_at=seeder.now + timedelta(days=1),
+    )
+
+    reported_at = seeder.ago(REPORTED)
+    await seeder.put(
+        CitizenReport,
+        "demo-report-smoke",
+        at=reported_at,
+        user_id=account_ids["CITIZEN"],
+        tier="OBSERVED",
+        latitude=latitude,
+        longitude=longitude,
+        address_text="Open ground, CIDCO N-6",
+        category="WASTE_INCINERATION",
+        description="Thick smoke from burning waste on open ground near a school. Children are coughing.",
+        media_urls=["sample://citizen-reports/smoke-near-school.jpg"],
+        status="VERIFIED",
+        incident_id=STORY_INCIDENT_ID,
+    )
+    await seeder.session.flush()
+    await seeder.put(
+        AIAnalysis,
+        "demo-analysis-smoke",
+        at=reported_at,
+        report_id="demo-report-smoke",
+        observation_id=None,
+        tier="INFERRED",
+        classification="WASTE_INCINERATION",
+        explanation={
+            "result": "The photo shows smoke consistent with burning waste.",
+            "confidence": 0.87,
+            "confidence_tier": "HIGH",
+            "evidence": ["citizen photo", "rising PM2.5 at the nearest station"],
+            "data_sources": ["demo-report-smoke", "demo-sensor-cidco"],
+            "model": "Sample analysis",
+            "pollution_category": "WASTE_INCINERATION",
+            "suggested_severity": "VERY_HIGH",
+        },
+        suggested_severity="VERY_HIGH",
+        confidence_score=0.87,
+        raw_model_response="Sample analysis. No model was called.",
+    )
+    await seeder.session.flush()
+
+    # Scored and titled the way RiskService does it when it opens an incident on its own.
+    receptors = await SensitiveSiteRepository(seeder.session).count_within_radius(*SMOKE_LOCATION)
+    aqi = india_aqi(SMOKE_PM25[-1 - INCIDENT_OPENED], SMOKE_PM10[-1 - INCIDENT_OPENED])[0]
+    score, severity = score_risk(aqi, receptors)
+    if severity not in {"VERY_HIGH", "CRITICAL"}:
+        raise RuntimeError("The sample readings no longer open an automatic incident")
+    await seeder.put(
+        Incident,
+        STORY_INCIDENT_ID,
+        at=seeder.ago(INCIDENT_OPENED),
+        updated_at=seeder.ago(RESOLVED),
+        organization_id=DEMO_ORG_ID,
+        title=f"Automatic {severity.lower().replace('_', ' ')} risk incident",
+        status="RESOLVED",
+        severity=severity,
+        category="OTHER",
+        latitude=latitude,
+        longitude=longitude,
+        assigned_officer_id=account_ids["AUTHORITY"],
+        risk_score=score,
+        ai_analysis_id="demo-analysis-smoke",
+        resolved_at=seeder.ago(RESOLVED),
+        root_cause_summary="Waste burning on open ground.",
+    )
+    await seeder.session.flush()
+    await seeder.put(
+        Intervention,
+        "demo-intervention-smoke",
+        at=seeder.ago(DISPATCHED),
+        updated_at=seeder.ago(COMPLETED),
+        incident_id=STORY_INCIDENT_ID,
+        intervention_type="EMISSIONS_CONTROL",
+        dispatched_at=seeder.ago(DISPATCHED),
+        executed_at=seeder.ago(EXECUTED),
+        completed_at=seeder.ago(COMPLETED),
+        executing_agency="Municipal field team",
+        action_summary="Put out the burning waste, cleared the ground and warned the people responsible.",
+    )
+
+
+async def seed_open_incident(seeder: Seeder, account_ids: dict[str, str]) -> None:
+    """An incident still waiting for a crew, so the steps can be clicked through live."""
+    latitude, longitude = DUST_LOCATION
+    receptors = await SensitiveSiteRepository(seeder.session).count_within_radius(*DUST_LOCATION)
+    score, severity = score_risk(india_aqi(DUST_PM25[-1], DUST_PM10[-1])[0], receptors)
+    await seeder.put(
+        Incident,
+        OPEN_INCIDENT_ID,
+        at=seeder.ago(2),
+        organization_id=DEMO_ORG_ID,
+        title="Construction dust near Station Road",
+        status="OPEN",
+        severity=severity,
+        category="CONSTRUCTION_DUST",
+        latitude=latitude,
+        longitude=longitude,
+        assigned_officer_id=account_ids["AUTHORITY"],
+        risk_score=score,
+        ai_analysis_id=None,
+        resolved_at=None,
+        root_cause_summary=None,
+    )
+
+
+async def seed_current_risk(seeder: Seeder) -> None:
+    sites = SensitiveSiteRepository(seeder.session)
+    for name, (latitude, longitude), station in (
+        ("smoke", SMOKE_LOCATION, STATIONS[0]),
+        ("dust", DUST_LOCATION, STATIONS[1]),
+    ):
+        receptors = await sites.count_within_radius(latitude, longitude)
+        aqi, pollutant = india_aqi(station[4][-1], station[5][-1])
+        score, severity = score_risk(aqi, receptors)
+        await seeder.put(
+            RiskAssessment,
+            f"demo-risk-{name}",
+            latitude=latitude,
+            longitude=longitude,
+            risk_score=score,
+            severity=severity,
+            population_vulnerability_index=sensitivity_index(receptors),
+            sensitive_receptors_count=receptors,
+            dominant_pollutant=pollutant,
+            calculated_at=seeder.now,
+        )
+
+
+async def seed(now: datetime | None = None) -> None:
+    if settings.ENVIRONMENT.lower() not in {"development", "demo"}:
+        raise RuntimeError("Demo records can only be seeded in development or demo")
+    # Whole hours, so two runs in the same hour write exactly the same rows.
+    now = (now or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
+    async with AsyncSessionLocal() as session:
+        seeder = Seeder(session, now)
+        await seeder.put(
+            Organization,
+            DEMO_ORG_ID,
+            name="Chhatrapati Sambhajinagar Municipal Corporation",
+            jurisdiction_code="MH-CSN-DEMO",
+            department="Environment Cell",
+            contact_email="environment@climax.demo",
+        )
+        await session.flush()
+        account_ids = await seeder.accounts()
+        await seed_stations(seeder)
+        for suffix, name, kind, latitude, longitude, ward in SITES:
+            await seeder.put(
+                SensitiveSite,
+                f"demo-{suffix}",
+                name=name,
+                type=kind,
+                latitude=latitude,
+                longitude=longitude,
+                ward=ward,
+            )
+        await session.flush()
+        await seed_smoke_story(seeder, account_ids)
+        await seed_open_incident(seeder, account_ids)
+        await seed_current_risk(seeder)
+        await session.flush()
+        await seeder.remove_stale()
         await session.commit()
 
-    await cache.delete_pattern("predictions:28.6:77.2:*")
-    await cache.delete_pattern("risk:hotspots")
-    print(
-        "Seeded ClimaX demo data: 3 role accounts, 6 sensors, 6 observations, 18 predictions, 4 hotspots, 3 incidents, 2 interventions, 3 alerts, and 1 report."
+    await cache.delete_pattern("predictions:*")
+    await cache.delete_pattern("risk:*")
+    written = ", ".join(
+        f"{len(ids)} {model.__tablename__.replace('_', ' ')}"
+        for model, ids in seeder.written.items()
     )
+    print(f"Seeded ClimaX sample data: {len(ACCOUNTS)} demo accounts, {written}.")
 
 
 if __name__ == "__main__":

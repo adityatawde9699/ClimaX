@@ -22,7 +22,7 @@ Check the service health at `http://localhost:8000/health`, OpenAPI at `http://l
 
 ## Demo with sample data
 
-In a development environment, run the migrations and seed the sample Delhi NCR dataset:
+In a development environment, run the migrations and seed the sample Chhatrapati Sambhajinagar dataset:
 
 ```bash
 source .venv/bin/activate
@@ -30,10 +30,15 @@ alembic -c infrastructure/database/alembic.ini upgrade head
 PYTHONPATH=apps/api python scripts/seed-demo.py
 ```
 
-The seed is repeatable: it adds the three public demo roles and sample sensors,
-observations, forecasts, hotspots, incidents, interventions, alerts, and a
-citizen report. Running it again refreshes sample timestamps without creating
-duplicate records. It refuses to run when `ENVIRONMENT=production`.
+The seed adds the three public demo roles, two sample stations, 10 schools and 5
+hospitals (real places from OpenStreetMap), one incident followed from a citizen
+report to resolution, and one open incident to walk through live. Running it
+again moves the timestamps to the current hour and undoes changes made to the
+seeded incidents. It also replaces the rows of the earlier Delhi demo. It
+refuses to run when `ENVIRONMENT=production`.
+
+To let high risk scores open incidents on their own, set
+`RISK_AUTO_INCIDENT_ORGANIZATION_ID=demo-org-sambhajinagar` in `apps/api/.env`.
 
 Set `ENABLE_DEMO_LOGIN=true` in `apps/api/.env` and
 `NEXT_PUBLIC_DEMO_MODE=true` in `apps/web/.env`, then start the API and web app:
@@ -45,9 +50,8 @@ npm run dev:web
 
 Open `http://localhost:3000/login` and choose Citizen, Authority, or Researcher.
 The one-click endpoint is disabled by default and is unavailable in production.
-The dashboard labels the sample dataset as demo data. External services such as
-Vertex AI prediction generation and Google login still need their own provider
-configuration; seeded forecast rows support the demo without those services.
+Sample stations have codes starting with `SAMPLE-`. Current forecasts come from
+Open-Meteo, which needs no key. Google login still needs its own configuration.
 
 ## Database migrations
 
