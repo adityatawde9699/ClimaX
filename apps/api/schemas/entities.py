@@ -298,6 +298,18 @@ class InterventionMeasurementRead(BaseModel):
     measured_at: datetime
 
 
+class InterventionEffectRead(BaseModel):
+    """PM2.5 near the incident before dispatch and after it, with the readings behind each."""
+
+    intervention_id: str
+    pre_intervention_pm25: float | None
+    pre_reading_count: int
+    post_intervention_pm25: float | None
+    post_reading_count: int
+    delta_pm25: float | None
+    delta_pm25_percent: float | None
+
+
 # 16. AuditLog DTOs
 class AuditLogRead(BaseModel):
     id: str
