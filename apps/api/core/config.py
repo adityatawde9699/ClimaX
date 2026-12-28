@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     PUBSUB_EMULATOR_HOST: str = ""
     GCS_BUCKET: str = "climax-development"
     OPEN_METEO_BASE_URL: str = "https://api.open-meteo.com/v1/forecast"
+    OPEN_METEO_AIR_QUALITY_URL: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    # Optional. Forecasts use Open-Meteo, which needs no key, when this is empty.
+    GOOGLE_AIR_QUALITY_API_KEY: str = ""
+    GOOGLE_AIR_QUALITY_BASE_URL: str = "https://airquality.googleapis.com/v1"
     REDIS_URL: str = "redis://localhost:6379/0"
     PREDICTION_CACHE_TTL_SECONDS: int = 3600
     RISK_CACHE_TTL_SECONDS: int = 900

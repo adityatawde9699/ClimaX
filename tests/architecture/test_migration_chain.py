@@ -10,8 +10,9 @@ def test_alembic_revision_chain_has_one_resolvable_head():
     config.set_main_option("script_location", str(repository_root / "infrastructure/database/alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_current_head() == "0007_google_identity"
+    assert script.get_current_head() == "0008_optional_interval"
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0008_optional_interval",
         "0007_google_identity",
         "0006_query_indexes",
         "0005_ai_analysis_audit_fields",

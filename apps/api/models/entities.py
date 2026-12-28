@@ -165,8 +165,8 @@ class Prediction(Base, TimestampMixin):
     tier: Mapped[str] = mapped_column(String(20), default="PREDICTED")
     predicted_pm25: Mapped[float] = mapped_column(Float, nullable=False)
     predicted_aqi: Mapped[float] = mapped_column(Float, nullable=False)
-    confidence_interval_low: Mapped[float] = mapped_column(Float, nullable=False)
-    confidence_interval_high: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence_interval_low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence_interval_high: Mapped[float | None] = mapped_column(Float, nullable=True)
     explanation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
 

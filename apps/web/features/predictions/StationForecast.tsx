@@ -16,7 +16,7 @@ function seriesFor(sensor: Sensor, reading: Reading | undefined, horizons: (Pred
   for (const predictions of horizons) {
     // Newest first from the API, so the first match is the current forecast.
     const item = predictions?.find((entry) => samePlace(entry, sensor.location));
-    if (item) points.push({ hours: item.horizon_hours, aqi: item.predicted_aqi, low: item.confidence_interval_low, high: item.confidence_interval_high, pm25: item.predicted_pm25 });
+    if (item) points.push({ hours: item.horizon_hours, aqi: item.predicted_aqi, low: item.confidence_interval_low ?? item.predicted_aqi, high: item.confidence_interval_high ?? item.predicted_aqi, pm25: item.predicted_pm25 });
   }
   return points;
 }
@@ -44,13 +44,14 @@ export function StationForecast() {
   const top = thresholds.find((value) => value >= highest) ?? 500;
   const y = (aqi: number) => 100 - (Math.min(aqi, top) / top) * 100;
   const line = (series: Point[]) => series.map((point, index) => `${index ? 'L' : 'M'}${x(point.hours)} ${y(point.aqi)}`).join('');
-  const range = points.length > 1 ? `${points.map((point, index) => `${index ? 'L' : 'M'}${x(point.hours)} ${y(point.high)}`).join('')}${[...points].reverse().map((point) => `L${x(point.hours)} ${y(point.low)}`).join('')}Z` : '';
+  const hasRange = points.some((point) => point.high > point.low);
+  const range = hasRange ? `${points.map((point, index) => `${index ? 'L' : 'M'}${x(point.hours)} ${y(point.high)}`).join('')}${[...points].reverse().map((point) => `L${x(point.hours)} ${y(point.low)}`).join('')}Z` : '';
   const loading = in6.isLoading || in24.isLoading || in72.isLoading;
   const error = in6.error ?? in24.error ?? in72.error;
 
   return <section className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1fr)_280px]">
     <div className="min-w-0 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 className="panel-title">Forecast for <span className="font-mono text-[15px]">{station.external_sensor_id}</span></h2><p className="flex items-center gap-4 text-[13px] text-ink-3"><span className="flex items-center gap-2"><i className="h-3 w-3 rounded-[2px] bg-accent/20"/>Likely range</span>{nearby.length > 0 && <span className="flex items-center gap-2"><i className="h-px w-3 bg-ink-3"/>Nearby stations</span>}</p></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 className="panel-title">Forecast for <span className="font-mono text-[15px]">{station.external_sensor_id}</span></h2><p className="flex items-center gap-4 text-[13px] text-ink-3">{hasRange && <span className="flex items-center gap-2"><i className="h-3 w-3 rounded-[2px] bg-accent/20"/>Likely range</span>}{nearby.length > 0 && <span className="flex items-center gap-2"><i className="h-px w-3 bg-ink-3"/>Nearby stations</span>}</p></div>
 
       <div className="relative ml-9 mr-4 mt-8 h-[240px] sm:h-[288px]" role="img" aria-label={`AQI at ${station.external_sensor_id}: ${points.map((point) => `${point.hours ? `in ${point.hours} hours` : 'now'} ${Math.round(point.aqi)}`).join(', ')}`}>
         {aqiBands.map((band, index) => { const from = index ? aqiBands[index - 1].max : 0; const to = Math.min(band.max, 500); if (from >= top) return null; return <i key={band.label} className="absolute -left-1 w-0.5" style={{ background: band.color, top: `${y(Math.min(to, top))}%`, bottom: `calc(${100 - y(from)}% + 1px)` }}/>; })}
