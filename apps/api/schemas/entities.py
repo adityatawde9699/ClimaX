@@ -201,8 +201,8 @@ class PredictionRead(BaseModel):
     tier: InformationTier = InformationTier.PREDICTED
     predicted_pm25: float
     predicted_aqi: float
-    confidence_interval_low: float
-    confidence_interval_high: float
+    confidence_interval_low: float | None = None
+    confidence_interval_high: float | None = None
     explanation: AIExplanationSchema
     created_at: datetime
 

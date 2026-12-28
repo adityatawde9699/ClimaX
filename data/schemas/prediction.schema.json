@@ -19,8 +19,8 @@
     "tier": { "type": "string", "enum": ["PREDICTED"] },
     "predicted_pm25": { "type": "number", "minimum": 0 },
     "predicted_aqi": { "type": "number", "minimum": 0, "maximum": 500 },
-    "confidence_interval_low": { "type": "number" },
-    "confidence_interval_high": { "type": "number" },
+    "confidence_interval_low": { "type": ["number", "null"] },
+    "confidence_interval_high": { "type": ["number", "null"] },
     "explanation": { "type": "object" }
   },
   "required": [

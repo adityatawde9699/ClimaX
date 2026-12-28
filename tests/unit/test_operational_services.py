@@ -48,7 +48,8 @@ async def test_observation_query_applies_filters():
 
 
 @pytest.mark.asyncio
-async def test_prediction_service_persists_provider_output():
+async def test_prediction_service_persists_provider_output(monkeypatch):
+    monkeypatch.setattr(settings, "VERTEX_AI_ENDPOINT_POLLUTION_PREDICTION", "endpoint-1")
     repository = SimpleNamespace(create=AsyncMock(side_effect=lambda data: data))
     service = PredictionService(repository)
     service.vertex.query_plume_prediction = AsyncMock(
