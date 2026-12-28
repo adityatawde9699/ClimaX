@@ -1,12 +1,17 @@
 import type { Metadata } from 'next';
+import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+// Leaflet first, so the map overrides in globals.css win.
+import 'leaflet/dist/leaflet.css';
 import '../styles/globals.css';
 import { AppShell } from '@/components/app-shell';
 import { Providers } from './providers';
-import 'leaflet/dist/leaflet.css';
+
+const sans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-sans' });
+const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
-  title: 'ClimaX — Federated AI Environmental Intelligence & Action Platform',
-  description: 'AI-powered environmental monitoring, prediction, and municipal action platform.',
+  title: 'ClimaX, city air quality and response',
+  description: 'Air quality readings, forecasts and incident response for city pollution teams, researchers and residents.',
 };
 
 export default function RootLayout({
@@ -15,8 +20,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#0B0F17] text-slate-100 antialiased">
+    <html lang="en" className={`dark ${sans.variable} ${mono.variable}`}>
+      <body className="min-h-screen">
         <Providers><AppShell>{children}</AppShell></Providers>
       </body>
     </html>

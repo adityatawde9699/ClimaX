@@ -1,18 +1,36 @@
 'use client';
 
-import { Clock3, CloudSun } from 'lucide-react';
 import { useState } from 'react';
-import { AqiBadge, EmptyState, PageHeader, TierBadge } from '@/components/ui';
-import { usePredictions } from '@/hooks/use-data';
-import type { Prediction } from '@/types/api';
+import { AqiReading, EmptyState, PageHeader, Segmented } from '@/components/ui';
+import { StationForecast } from '@/features/predictions/StationForecast';
+import { usePredictions, useSensors } from '@/hooks/use-data';
+import { aqiBands, placeName } from '@/lib/aqi';
+import type { Prediction, Sensor } from '@/types/api';
 
-function PredictionCard({ item, active }: { item: Prediction; active: boolean }) {
-  return <section className={`surface-panel relative overflow-hidden p-5 transition ${active ? 'border-cyan-500/50 ring-1 ring-cyan-500/20' : 'hover:border-slate-700'}`}><div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-cyan-500/5 blur-2xl"/><div className="flex items-center justify-between"><TierBadge tier="PREDICTED"/><Clock3 size={16} className="text-slate-600"/></div><p className="mt-5 text-xs uppercase tracking-wider text-slate-500">{item.horizon_hours}-hour horizon</p><p className="mt-1 font-mono text-4xl font-bold text-white">{Math.round(item.predicted_aqi)}<span className="ml-1 text-sm font-normal text-slate-500">AQI</span></p><div className="mt-3"><AqiBadge aqi={Math.round(item.predicted_aqi)}/></div><div className="mt-5 border-t border-slate-800 pt-4 text-xs text-slate-400"><p className="flex justify-between"><span>Predicted PM2.5</span><strong className="text-slate-200">{item.predicted_pm25.toFixed(1)} µg/m³</strong></p><p className="mt-2 flex justify-between"><span>Confidence range</span><strong className="text-slate-200">{item.confidence_interval_low.toFixed(0)}–{item.confidence_interval_high.toFixed(0)}</strong></p></div></section>;
+const horizons = [{ value: 6, label: '6 hours' }, { value: 24, label: '24 hours' }, { value: 72, label: '72 hours' }] as const;
+const percent = (aqi: number) => (Math.min(Math.max(aqi, 0), 500) / 500) * 100;
+
+/** The forecast and its likely range, drawn on the whole 0 to 500 scale. */
+function RangeOnScale({ item }: { item: Prediction }) {
+  return <div className="relative h-4" aria-hidden="true"><div className="absolute inset-x-0 top-1.5 flex h-1 gap-px overflow-hidden rounded-sm opacity-30">{aqiBands.map((band, index) => <i key={band.label} style={{ background: band.color, width: `${percent(Math.min(band.max, 500)) - (index ? percent(aqiBands[index - 1].max) : 0)}%` }}/>)}</div><i className="absolute top-1.5 h-1 rounded-sm bg-ink-2" style={{ left: `${percent(item.confidence_interval_low)}%`, width: `${percent(item.confidence_interval_high) - percent(item.confidence_interval_low)}%` }}/><i className="absolute top-0.5 h-3 w-0.5 -translate-x-1/2 bg-ink" style={{ left: `${percent(item.predicted_aqi)}%` }}/></div>;
+}
+
+function PredictionRow({ item, sensors }: { item: Prediction; sensors: Sensor[] }) {
+  return <li className="grid grid-cols-2 items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(120px,1fr)_160px_minmax(160px,2fr)_88px_112px]">
+    <span className="font-mono text-sm text-ink">{placeName(item, sensors)}</span><AqiReading aqi={item.predicted_aqi}/><div className="col-span-2 md:col-span-1"><RangeOnScale item={item}/></div>
+    <span className="font-mono text-[13px] tabular-nums text-ink-2">{item.confidence_interval_low.toFixed(0)}–{item.confidence_interval_high.toFixed(0)}</span><span className="text-[13px] tabular-nums text-ink-2 md:text-right">{item.predicted_pm25.toFixed(1)} µg/m³</span>
+  </li>;
 }
 
 export default function PredictionsPage() {
   const [horizon, setHorizon] = useState(24);
-  const query = usePredictions(horizon);
-  const predictions = query.data ?? [];
-  return <div className="page-wrap"><PageHeader eyebrow="Predictive intelligence" title="Air-quality forecast" description="AI-assisted concentration forecasts with confidence bounds for operational planning." actions={<span className="secondary-button"><CloudSun size={15}/>{query.isFetching ? 'Refreshing' : 'Prediction service'}</span>}/><div className="mb-5 flex w-fit gap-1 rounded-lg border border-slate-800 bg-[#071521] p-1">{[6,24,72].map((value) => <button onClick={() => setHorizon(value)} className={`rounded-md px-5 py-2 text-xs font-semibold transition ${horizon === value ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`} key={value}>{value} hours</button>)}</div>{predictions.length ? <div className="grid gap-4 md:grid-cols-3">{predictions.map((item) => <PredictionCard key={item.id} item={item} active={item.horizon_hours === horizon}/>)}</div> : <section className="surface-panel"><EmptyState icon={<CloudSun className="mx-auto text-cyan-400"/>} message={query.isLoading ? 'Loading forecast data…' : query.error?.message || 'No production forecast is available for this location and horizon.'}/></section>}</div>;
+  const query = usePredictions(horizon); const sensors = useSensors().data ?? [];
+  const predictions = [...(query.data ?? [])].sort((a, b) => b.predicted_aqi - a.predicted_aqi);
+  return <div className="page-wrap">
+    <PageHeader title="Forecast" description="Expected AQI over the next 72 hours, with the range it is likely to stay in"/>
+    <StationForecast/>
+    <section className="panel mt-4"><div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><h2 className="panel-title">Central Delhi, in {horizon} hours</h2><Segmented label="Forecast horizon" options={horizons} value={horizon} onChange={setHorizon}/></div>
+      {predictions.length ? <><div className="hidden gap-x-6 border-t border-line px-5 py-3 text-[13px] text-ink-3 md:grid md:grid-cols-[minmax(120px,1fr)_160px_minmax(160px,2fr)_88px_112px]"><span>Place</span><span>Expected AQI</span><span>On the 0–500 scale</span><span>Range</span><span className="text-right">PM2.5</span></div><ul className="divide-y divide-line border-t border-line">{predictions.map((item) => <PredictionRow key={item.id} item={item} sensors={sensors}/>)}</ul></> : <div className="border-t border-line"><EmptyState message={query.isLoading ? 'Loading forecast…' : query.error?.message || 'No forecast for this area and time yet'}/></div>}
+    </section>
+  </div>;
 }
