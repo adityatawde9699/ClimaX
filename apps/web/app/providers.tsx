@@ -18,7 +18,7 @@ function RealtimeSync() {
   useEffect(() => {
     if (!latest) return;
     const domain = latest.event.split('.')[0];
-    const keys: Record<string, string[]> = { incident: ['incidents'], intervention: ['interventions'], alert: ['alerts'], report: ['reports'], observation: ['observations'] };
+    const keys: Record<string, string[]> = { incident: ['incidents', 'incident'], intervention: ['interventions'], alert: ['alerts'], report: ['reports'], observation: ['observations'] };
     for (const key of keys[domain] ?? []) void client.invalidateQueries({ queryKey: [key] });
     void client.invalidateQueries({ queryKey: ['analytics-summary'] });
   }, [client, latest]);

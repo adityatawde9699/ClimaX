@@ -7,6 +7,7 @@ import { ErrorNote, PageHeader } from '@/components/ui';
 import { useCurrentUser } from '@/hooks/use-data';
 import { apiClient } from '@/lib/api-client';
 import { humanize } from '@/lib/format';
+import { languages } from '@/lib/labels';
 import type { User } from '@/types/api';
 
 export default function SettingsPage() {
@@ -19,7 +20,7 @@ export default function SettingsPage() {
     <form onSubmit={(event) => { event.preventDefault(); setSaved(false); update.mutate(String(new FormData(event.currentTarget).get('preferred_language'))); }} className="panel mt-4 p-5">
       <h2 className="panel-title">Language</h2>
       {/* Keyed so the saved value is applied once the profile loads. */}
-      <label className="field-label mt-4">Preferred language<select key={user.data?.preferred_language} name="preferred_language" className="input max-w-xs" defaultValue={user.data?.preferred_language || 'en'} onChange={() => setSaved(false)}><option value="en">English</option><option value="hi">Hindi</option></select></label>
+      <label className="field-label mt-4">Preferred language<select key={user.data?.preferred_language} name="preferred_language" className="input max-w-xs" defaultValue={user.data?.preferred_language || 'en'} onChange={() => setSaved(false)}>{languages.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
       <div className="mt-5 flex items-center gap-4"><button disabled={update.isPending || !user.data} className="primary-button">{update.isPending ? 'Saving…' : 'Save'}</button>{saved && <p role="status" className="flex items-center gap-2 text-sm text-ink-2"><Check size={16}/>Saved</p>}</div>
       {update.error && <ErrorNote>{update.error.message}</ErrorNote>}
     </form>
