@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from models.entities import User
 from schemas.base import ApiResponse
-from schemas.entities import UserCreate, UserRead, UserUpdate
+from schemas.entities import OfficerRead, UserCreate, UserRead, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -35,6 +35,20 @@ async def create_user(
 @router.get("/me", response_model=ApiResponse[UserRead])
 async def get_current_user_profile(user: User = Depends(get_current_user)):
     return ApiResponse(data=user)
+
+
+@router.get("/officers", response_model=ApiResponse[list[OfficerRead]])
+async def list_officers(
+    db: AsyncSession = Depends(get_db),
+    officer: User = Depends(require_roles("AUTHORITY", "ADMIN")),
+):
+    """Colleagues in the officer's own organisation, so a case can show who has it."""
+    officers = await db.scalars(
+        select(User)
+        .where(User.role == "AUTHORITY", User.organization_id == officer.organization_id)
+        .order_by(User.full_name)
+    )
+    return ApiResponse(data=[{"id": item.id, "full_name": item.full_name} for item in officers])
 
 
 @router.get("/{user_id}", response_model=ApiResponse[UserRead])

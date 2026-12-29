@@ -2,17 +2,16 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp } from 'lucide-react';
+import { SendCrew } from '@/features/incidents/SendCrew';
 import { MapCanvas } from '@/features/map/MapCanvas';
 import { StationForecast } from '@/features/predictions/StationForecast';
-import { AqiScale, EmptyState, ErrorNote, PageHeader, SeverityIndicator, StatusBadge } from '@/components/ui';
+import { AqiScale, DoneNote, EmptyState, PageHeader, SeverityIndicator, StatusBadge } from '@/components/ui';
 import { siteConfig } from '@/config/site';
-import { useAlerts, useAnalytics, useHotspots, useIncidents, useObservations, useReports, useWeather } from '@/hooks/use-data';
-import { apiClient } from '@/lib/api-client';
+import { useAlerts, useAnalytics, useHotspots, useIncidents, useObservations, useOfficerNames, useReports, useWeather } from '@/hooks/use-data';
 import { bandFor, guidanceFor, latestReadings, meanAqi } from '@/lib/aqi';
 import { humanize, windFrom } from '@/lib/format';
-import { reportPlace } from '@/lib/reports';
+import { reportPlace, reportProgress } from '@/lib/reports';
 import { useLabels } from '@/lib/labels';
 import type { Alert, CitizenReport, Incident, Weather } from '@/types/api';
 
@@ -44,34 +43,38 @@ function HealthGuidance({ aqi, stations }: { aqi: number | null; stations: numbe
   return <section className="panel p-5"><div className="flex items-baseline justify-between gap-3"><h2 className="panel-title">{t('Health guidance')}</h2><Link href="/health" className="text-link">{t('Advice by group')}</Link></div><p className="mt-3 text-sm leading-5 text-ink-2">{t(guidanceFor(aqi))}</p>{aqi != null && <><div className="mt-4"><AqiScale/></div><p className="mt-2 text-[13px] leading-5 text-ink-3">{t('Mean AQI {aqi}, {band}. Stations: {count}', { aqi, band: t(bandFor(aqi).label), count: stations })}</p></>}</section>;
 }
 
-function RecentReports({ items, loading }: { items: CitizenReport[]; loading: boolean }) {
+function RecentReports({ items, incidents, loading }: { items: CitizenReport[]; incidents: Incident[]; loading: boolean }) {
   const { t, date } = useLabels();
   const visible = items.slice(0, 5);
   return <section className="panel">
     <div className="flex h-[72px] items-center justify-between gap-3 px-5"><h2 className="panel-title">{t('Citizen reports')}</h2><Link href="/reports" className="text-link">{t('All reports')}</Link></div>
-    {visible.length ? <ul className="divide-y divide-line border-t border-line">{visible.map((item) => <li key={item.id} className="px-5 py-4"><p className="line-clamp-2 text-sm leading-5 text-ink">{item.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{reportPlace(item)} · {date(item.created_at)}</p><div className="mt-2"><StatusBadge status={item.status}/></div></li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading reports…' : 'No reports yet')}/></div>}
+    {visible.length ? <ul className="divide-y divide-line border-t border-line">{visible.map((item) => <li key={item.id} className="px-5 py-4"><p className="line-clamp-2 text-sm leading-5 text-ink">{item.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{reportPlace(item)} · {date(item.created_at)}</p><div className="mt-2 flex items-center gap-4"><StatusBadge status={reportProgress(item, incidents.find((entry) => entry.id === item.incident_id))}/>{item.incident_id && <Link href={`/incidents/${item.incident_id}`} className="text-link">{t('Open case')}</Link>}</div></li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading reports…' : 'No reports yet')}/></div>}
   </section>;
 }
 
-function IncidentQueue({ items, loading }: { items: Incident[]; loading: boolean }) {
+/** Every open case, worst first, with the next step beside it. */
+function NeedsAction({ items, loading }: { items: Incident[]; loading: boolean }) {
   const { t, date } = useLabels();
-  const client = useQueryClient();
-  const [sort, setSort] = useState<'severity' | 'status' | 'assignee' | 'created_at'>('severity');
-  const [interventionType, setInterventionType] = useState('FIELD_INSPECTION');
-  const sorted = items.filter(isOpen).sort((left, right) => sort === 'severity' ? (severityRank[right.severity] ?? 0) - (severityRank[left.severity] ?? 0) : sort === 'created_at' ? Date.parse(right.updated_at) - Date.parse(left.updated_at) : sort === 'assignee' ? (left.assigned_officer_id ?? 'Unassigned').localeCompare(right.assigned_officer_id ?? 'Unassigned') : left.status.localeCompare(right.status));
-  const dispatch = useMutation({ mutationFn: async (incident: Incident) => apiClient.request(`/incidents/${incident.id}/dispatch`, { method: 'POST', body: JSON.stringify({ intervention_type: interventionType, executing_agency: 'Municipal response team', action_summary: `Dispatched from command center for ${incident.title}` }) }), onSuccess: async () => { await client.invalidateQueries({ queryKey: ['incidents'] }); await client.invalidateQueries({ queryKey: ['incident'] }); await client.invalidateQueries({ queryKey: ['interventions'] }); } });
+  const officerNames = useOfficerNames(true);
+  const [done, setDone] = useState<string | null>(null);
+  const [sort, setSort] = useState<'severity' | 'status' | 'updated'>('severity');
+  const officerOf = (item: Incident) => item.assigned_officer_id ? officerNames.get(item.assigned_officer_id) ?? t('City officer') : t('Unassigned');
+  const sorted = items.filter(isOpen).sort((left, right) => (
+    (sort === 'severity' && (severityRank[right.severity] ?? 0) - (severityRank[left.severity] ?? 0))
+    || (sort === 'status' && left.status.localeCompare(right.status))
+    || Date.parse(right.updated_at) - Date.parse(left.updated_at)
+  ));
   return <section className="panel min-w-0">
     <div className="flex min-h-[72px] flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
-      <h2 className="panel-title mr-auto">{t('Open incidents')}</h2>
-      <label className="flex items-center gap-2 text-[13px] text-ink-3">{t('Sort by')}<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="select"><option value="severity">{t('Severity')}</option><option value="status">{t('Status')}</option><option value="assignee">{t('Assignee')}</option><option value="created_at">{t('Last updated')}</option></select></label>
-      <label className="flex items-center gap-2 text-[13px] text-ink-3">{t('Send')}<select value={interventionType} onChange={(event) => setInterventionType(event.target.value)} className="select"><option value="FIELD_INSPECTION">{t('Field inspection')}</option><option value="EMISSIONS_CONTROL">{t('Emissions control')}</option><option value="ROAD_WATERING">{t('Road watering')}</option><option value="PUBLIC_ADVISORY">{t('Public advisory')}</option></select></label>
+      <h2 className="panel-title mr-auto">{t('Needs action')}</h2>
+      <label className="flex items-center gap-2 text-[13px] text-ink-3">{t('Sort by')}<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="select"><option value="severity">{t('Severity')}</option><option value="status">{t('Status')}</option><option value="updated">{t('Last updated')}</option></select></label>
     </div>
-    {sorted.length ? <ul className="divide-y divide-line border-t border-line">{sorted.map((item) => <li key={item.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 md:grid-cols-[minmax(0,1fr)_96px_120px_88px]">
-      <div className="col-span-2 min-w-0 md:col-span-1"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{t(item.title)}</Link><p className="mt-1 truncate text-[13px] leading-5 text-ink-3">{item.assigned_officer_id ?? t('Unassigned')} · {t('Updated {time}', { time: date(item.updated_at) })}</p></div>
+    {done && <div className="px-5 pb-4"><DoneNote>{done}</DoneNote></div>}
+    {sorted.length ? <ul className="divide-y divide-line border-t border-line">{sorted.map((item) => <li key={item.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 md:grid-cols-[minmax(0,1fr)_104px_128px_120px]">
+      <div className="col-span-2 min-w-0 md:col-span-1"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{t(item.title)}</Link><p className="mt-1 truncate text-[13px] leading-5 text-ink-3">{officerOf(item)} · {t('Updated {time}', { time: date(item.updated_at) })}</p></div>
       <div className="flex gap-4 md:contents"><SeverityIndicator severity={item.severity}/><StatusBadge status={item.status}/></div>
-      <div className="text-right">{['OPEN', 'INVESTIGATING'].includes(item.status) ? <button type="button" disabled={dispatch.isPending} onClick={() => dispatch.mutate(item)} className="secondary-button">{t('Dispatch')}</button> : <Link href={`/incidents/${item.id}`} className="text-link">{t('Details')}</Link>}</div>
-    </li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading incidents…' : 'No open incidents need a crew')}/></div>}
-    {dispatch.error && <div className="px-5 pb-5"><ErrorNote>{dispatch.error.message}</ErrorNote></div>}
+      {['OPEN', 'INVESTIGATING'].includes(item.status) ? <SendCrew incident={item} onSent={setDone}/> : <Link href={`/incidents/${item.id}`} className="secondary-button justify-self-end">{t('Open case')}</Link>}
+    </li>)}</ul> : <div className="border-t border-line"><EmptyState message={loading ? 'Loading incidents…' : 'No open cases right now'}/></div>}
   </section>;
 }
 
@@ -113,16 +116,17 @@ export default function DashboardPage() {
       <Figure label={t('Citizen reports')} value={String(reports)} note={t('All time')} href="/reports"/>
     </div>
 
-    <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <MapCanvas compact/>
+    <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <NeedsAction items={incidents.data ?? []} loading={incidents.isLoading}/>
       <div className="flex flex-col gap-4 md:flex-row xl:flex-col"><LatestAlert alerts={alerts.data ?? []} loading={alerts.isLoading}/><HealthGuidance aqi={aqi} stations={readings.size}/></div>
     </div>
 
+    <div className="mt-4"><MapCanvas compact/></div>
     <div className="mt-4"><StationForecast/></div>
 
-    <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="grid min-w-0 gap-4"><IncidentQueue items={incidents.data ?? []} loading={incidents.isLoading}/><ResolvedIncidents items={incidents.data ?? []}/></div>
-      <RecentReports items={reportQuery.data ?? []} loading={reportQuery.isLoading}/>
+    <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+      <RecentReports items={reportQuery.data ?? []} incidents={incidents.data ?? []} loading={reportQuery.isLoading}/>
+      <ResolvedIncidents items={incidents.data ?? []}/>
     </div>
 
     <footer className="mt-6 flex flex-col gap-2 text-[13px] leading-5 text-ink-3 sm:flex-row sm:justify-between"><p>{t('Sources: air quality stations, Open-Meteo weather and forecasts, citizen reports')}</p><p className={failed.length ? 'text-danger' : ''}>{failed.length ? t('Not loading: {names}', { names: failed.map((name) => t(name)).join(', ') }) : t('All feeds responding')}</p></footer>

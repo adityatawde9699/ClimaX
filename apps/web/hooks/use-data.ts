@@ -23,6 +23,8 @@ export const useRisk = (lat = cityLat, lng = cityLng) => useApiQuery<RiskAssessm
 export const useWeather = (lat = cityLat, lng = cityLng) => useApiQuery<Weather>(['weather', lat, lng], `/weather?lat=${lat}&lng=${lng}`);
 export const useAnalytics = () => useApiQuery<AnalyticsSummary>(['analytics-summary'], '/analytics/summary');
 export const useAqiCalendar = (year: number, month: number, sensorId = '') => useApiQuery<AqiDay[]>(['aqi-calendar', year, month, sensorId], `/analytics/aqi-calendar?year=${year}&month=${month}${sensorId ? `&sensor_id=${encodeURIComponent(sensorId)}` : ''}`);
+/** Names of the officers in the signed-in officer's organisation, by their id. */
+export const useOfficerNames = (enabled: boolean) => new Map((useApiQuery<{ id: string; full_name: string }[]>(['officers'], '/users/officers', enabled).data ?? []).map((item) => [item.id, item.full_name]));
 export const useCurrentUser = (enabled = true) => useApiQuery<User>(['current-user'], '/users/me', enabled);
 
 export function useMap() {
