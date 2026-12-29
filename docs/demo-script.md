@@ -16,8 +16,10 @@ current forecasts are live, from Open-Meteo.
 2. Open the API's `/health` a few minutes early to wake it.
 3. Open `/login` and choose **Authority**. You should land on the dashboard,
    with "All feeds responding" at the bottom right.
-4. To present in Marathi, choose it under **Settings** and save. Titles,
-   descriptions and reports stay in the language they were written in.
+4. To present in Hindi or Marathi, use the language list at the top of any page,
+   including sign-in. The choice stays on this device. Titles, descriptions and
+   reports stay in the language they were written in, and place names are found
+   best when typed in English.
 
 ## Walkthrough
 

@@ -6,9 +6,6 @@ export function humanize(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const dateTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const formatDateTime = (value: string) => dateTime.format(new Date(value));
-
 const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const windFrom = (degrees: number) => compass[Math.round(degrees / 45) % 8];
 

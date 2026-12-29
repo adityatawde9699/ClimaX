@@ -67,7 +67,7 @@ function IncidentQueue({ items, loading }: { items: Incident[]; loading: boolean
       <label className="flex items-center gap-2 text-[13px] text-ink-3">{t('Send')}<select value={interventionType} onChange={(event) => setInterventionType(event.target.value)} className="select"><option value="FIELD_INSPECTION">{t('Field inspection')}</option><option value="EMISSIONS_CONTROL">{t('Emissions control')}</option><option value="ROAD_WATERING">{t('Road watering')}</option><option value="PUBLIC_ADVISORY">{t('Public advisory')}</option></select></label>
     </div>
     {sorted.length ? <ul className="divide-y divide-line border-t border-line">{sorted.map((item) => <li key={item.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 md:grid-cols-[minmax(0,1fr)_96px_120px_88px]">
-      <div className="col-span-2 min-w-0 md:col-span-1"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{item.title}</Link><p className="mt-1 truncate text-[13px] leading-5 text-ink-3">{item.assigned_officer_id ?? t('Unassigned')} · {t('Updated {time}', { time: date(item.updated_at) })}</p></div>
+      <div className="col-span-2 min-w-0 md:col-span-1"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{t(item.title)}</Link><p className="mt-1 truncate text-[13px] leading-5 text-ink-3">{item.assigned_officer_id ?? t('Unassigned')} · {t('Updated {time}', { time: date(item.updated_at) })}</p></div>
       <div className="flex gap-4 md:contents"><SeverityIndicator severity={item.severity}/><StatusBadge status={item.status}/></div>
       <div className="text-right">{['OPEN', 'INVESTIGATING'].includes(item.status) ? <button type="button" disabled={dispatch.isPending} onClick={() => dispatch.mutate(item)} className="secondary-button">{t('Dispatch')}</button> : <Link href={`/incidents/${item.id}`} className="text-link">{t('Details')}</Link>}</div>
     </li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading incidents…' : 'No open incidents need a crew')}/></div>}
@@ -81,7 +81,7 @@ function ResolvedIncidents({ items }: { items: Incident[] }) {
   if (!resolved.length) return null;
   return <section className="panel">
     <h2 className="panel-title px-5 py-4">{t('Recently resolved')}</h2>
-    <ul className="divide-y divide-line border-t border-line">{resolved.map((item) => <li key={item.id} className="flex items-center justify-between gap-4 px-5 py-4"><div className="min-w-0"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{item.title}</Link><p className="mt-1 text-[13px] leading-5 text-ink-3">{t('Resolved {time}', { time: date(item.resolved_at ?? item.updated_at) })}</p></div><StatusBadge status={item.status}/></li>)}</ul>
+    <ul className="divide-y divide-line border-t border-line">{resolved.map((item) => <li key={item.id} className="flex items-center justify-between gap-4 px-5 py-4"><div className="min-w-0"><Link href={`/incidents/${item.id}`} className="text-sm font-medium leading-5 text-ink underline-offset-4 hover:underline">{t(item.title)}</Link><p className="mt-1 text-[13px] leading-5 text-ink-3">{t('Resolved {time}', { time: date(item.resolved_at ?? item.updated_at) })}</p></div><StatusBadge status={item.status}/></li>)}</ul>
   </section>;
 }
 
