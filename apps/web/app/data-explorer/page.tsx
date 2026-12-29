@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AqiReading, DataTable, EmptyState, PageHeader, Segmented, StatusBadge, cellText } from '@/components/ui';
 import { useObservations, useReports, useSensors } from '@/hooks/use-data';
 import { formatCoordinates } from '@/lib/aqi';
+import { reportPlace } from '@/lib/reports';
 import { formatDateTime, humanize } from '@/lib/format';
 
 type Dataset = 'sensors' | 'observations' | 'reports';
@@ -17,7 +18,7 @@ export default function DataExplorerPage() {
     const needle = filter.toLowerCase();
     const names = new Map((sensors.data ?? []).map((sensor) => [sensor.id, sensor.external_sensor_id]));
     if (dataset === 'observations') return { columns: ['Sensor', 'Time', 'AQI', 'PM2.5', 'Quality'], rows: (observations.data ?? []).filter((item) => JSON.stringify(item).toLowerCase().includes(needle)).map((item) => [names.get(item.sensor_id) ?? item.sensor_id, formatDateTime(item.timestamp), item.aqi == null ? '–' : <AqiReading key={`${item.id}-aqi`} aqi={item.aqi}/>, item.pm25 ?? '–', <StatusBadge key={item.id} status={item.quality_flag ?? 'UNSPECIFIED'}/>]) };
-    if (dataset === 'reports') return { columns: ['Category', 'Description', 'Location', 'Status'], rows: (reports.data ?? []).filter((item) => JSON.stringify(item).toLowerCase().includes(needle)).map((item) => [humanize(item.category), item.description, formatCoordinates(item.location), <StatusBadge key={item.id} status={item.status}/>]) };
+    if (dataset === 'reports') return { columns: ['Category', 'Emission level', 'Description', 'Location', 'Status'], rows: (reports.data ?? []).filter((item) => JSON.stringify(item).toLowerCase().includes(needle)).map((item) => [humanize(item.category), item.emission_level ? humanize(item.emission_level) : 'Not given', item.description, reportPlace(item), <StatusBadge key={item.id} status={item.status}/>]) };
     return { columns: ['Sensor', 'Type', 'Model', 'Location', 'Status'], rows: (sensors.data ?? []).filter((item) => JSON.stringify(item).toLowerCase().includes(needle)).map((item) => [item.external_sensor_id, humanize(item.sensor_type), item.model_name, formatCoordinates(item.location), <StatusBadge key={item.id} status={item.is_active ? 'ACTIVE' : 'INACTIVE'}/>]) };
   }, [dataset, filter, observations.data, reports.data, sensors.data]);
   const loading = sensors.isLoading || observations.isLoading || reports.isLoading;

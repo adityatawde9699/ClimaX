@@ -19,7 +19,7 @@ function RangeOnScale({ item }: { item: Prediction }) {
 
 function PredictionRow({ item, sensors }: { item: Prediction; sensors: Sensor[] }) {
   return <li className="grid grid-cols-2 items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(120px,1fr)_160px_minmax(160px,2fr)_88px_112px]">
-    <span className="font-mono text-sm text-ink">{placeName(item, sensors)}</span><AqiReading aqi={item.predicted_aqi}/><div className="col-span-2 md:col-span-1"><RangeOnScale item={item}/></div>
+    <span className="text-sm text-ink">{placeName(item, sensors)}</span><AqiReading aqi={item.predicted_aqi}/><div className="col-span-2 md:col-span-1"><RangeOnScale item={item}/></div>
     <span className="font-mono text-[13px] tabular-nums text-ink-2">{item.confidence_interval_low != null && item.confidence_interval_high != null ? `${item.confidence_interval_low.toFixed(0)}–${item.confidence_interval_high.toFixed(0)}` : 'Not given'}</span><span className="text-[13px] tabular-nums text-ink-2 md:text-right">{item.predicted_pm25.toFixed(1)} µg/m³</span>
   </li>;
 }

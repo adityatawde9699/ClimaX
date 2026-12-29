@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { AqiReading, AqiTick, EmptyState } from '@/components/ui';
 import { useObservations, usePredictions, useSensors } from '@/hooks/use-data';
-import { aqiBands, latestReadings, samePlace, type Reading } from '@/lib/aqi';
+import { aqiBands, latestReadings, samePlace, stationName, type Reading } from '@/lib/aqi';
 import { useLabels } from '@/lib/labels';
 import type { Prediction, Sensor } from '@/types/api';
 
@@ -53,9 +53,9 @@ export function StationForecast() {
 
   return <section className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1fr)_280px]">
     <div className="min-w-0 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 className="panel-title">{t('Forecast for')} <span className="font-mono text-[15px]">{station.external_sensor_id}</span></h2><p className="flex items-center gap-4 text-[13px] text-ink-3">{hasRange && <span className="flex items-center gap-2"><i className="h-3 w-3 rounded-[2px] bg-accent/20"/>{t('Likely range')}</span>}{nearby.length > 0 && <span className="flex items-center gap-2"><i className="h-px w-3 bg-ink-3"/>{t('Nearby stations')}</span>}</p></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 className="panel-title">{t('Forecast for')} {t(stationName(station))}</h2><p className="flex items-center gap-4 text-[13px] text-ink-3">{hasRange && <span className="flex items-center gap-2"><i className="h-3 w-3 rounded-[2px] bg-accent/20"/>{t('Likely range')}</span>}{nearby.length > 0 && <span className="flex items-center gap-2"><i className="h-px w-3 bg-ink-3"/>{t('Nearby stations')}</span>}</p></div>
 
-      <div className="relative ml-9 mr-4 mt-8 h-[240px] sm:h-[288px]" role="img" aria-label={`AQI at ${station.external_sensor_id}: ${points.map((point) => `${point.hours ? `in ${point.hours} hours` : 'now'} ${Math.round(point.aqi)}`).join(', ')}`}>
+      <div className="relative ml-9 mr-4 mt-8 h-[240px] sm:h-[288px]" role="img" aria-label={`AQI at ${stationName(station)}: ${points.map((point) => `${point.hours ? `in ${point.hours} hours` : 'now'} ${Math.round(point.aqi)}`).join(', ')}`}>
         {aqiBands.map((band, index) => { const from = index ? aqiBands[index - 1].max : 0; const to = Math.min(band.max, 500); if (from >= top) return null; return <i key={band.label} className="absolute -left-1 w-0.5" style={{ background: band.color, top: `${y(Math.min(to, top))}%`, bottom: `calc(${100 - y(from)}% + 1px)` }}/>; })}
         {[0, ...thresholds.filter((value) => value <= top)].map((value) => <div key={value} className="absolute inset-x-0 border-t border-line" style={{ top: `${y(value)}%` }}><span className="absolute -left-9 -top-2 w-6 text-right font-mono text-xs leading-4 tabular-nums text-ink-3">{value}</span></div>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" fill="none">
@@ -72,7 +72,7 @@ export function StationForecast() {
 
     <div className="border-t border-line bg-sunken/40 p-3 lg:border-l lg:border-t-0">
       <h3 className="px-3 pb-2 pt-2 text-[13px] text-ink-2">{t('Stations, worst first')}</h3>
-      <ul className="max-h-[400px] space-y-0.5 overflow-y-auto p-0.5">{stations.map((item) => { const aqi = readings.get(item.id)?.aqi; const current = item.id === station.id; return <li key={item.id}><button type="button" aria-pressed={current} onClick={() => setSelectedId(item.id)} className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left font-mono text-[13px] transition-colors ${current ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/50 hover:text-ink'}`}><span className="flex-1 truncate">{item.external_sensor_id}</span>{aqi == null ? <span className="font-sans text-ink-3">{t('No reading')}</span> : <><AqiTick aqi={aqi}/><span className="w-8 text-right tabular-nums">{Math.round(aqi)}</span></>}</button></li>; })}</ul>
+      <ul className="max-h-[400px] space-y-0.5 overflow-y-auto p-0.5">{stations.map((item) => { const aqi = readings.get(item.id)?.aqi; const current = item.id === station.id; return <li key={item.id}><button type="button" aria-pressed={current} onClick={() => setSelectedId(item.id)} className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] transition-colors ${current ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/50 hover:text-ink'}`}><span className="flex-1 truncate">{t(stationName(item))}</span>{aqi == null ? <span className="font-sans text-ink-3">{t('No reading')}</span> : <><AqiTick aqi={aqi}/><span className="w-8 text-right font-mono tabular-nums">{Math.round(aqi)}</span></>}</button></li>; })}</ul>
     </div>
   </section>;
 }

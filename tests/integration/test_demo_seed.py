@@ -50,7 +50,7 @@ async def test_seeding_again_restores_the_same_demo(database, memory_cache):
     now = datetime.now(UTC)
     await seed_demo.seed(now)
     first = await demo_rows(database)
-    assert len(first["sensitive_sites"]) == 30
+    assert len(first["sensitive_sites"]) == 32
 
     # What a live walkthrough leaves behind.
     incident = await database.get(Incident, seed_demo.OPEN_INCIDENT_ID)

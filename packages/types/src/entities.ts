@@ -92,6 +92,10 @@ export interface CitizenReport {
   location: Coordinates;
   geometry: GeoPoint;
   address_text?: string;
+  pincode?: string;
+  location_precision?: 'DEVICE' | 'ADDRESS' | 'AREA';
+  matched_place?: string;
+  emission_level?: 'LOW' | 'MODERATE' | 'HIGH';
   category: PollutionCategory;
   description: string;
   media_urls: string[];

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-for (const path of ['/dashboard', '/map', '/reports', '/alerts']) {
+for (const path of ['/dashboard', '/map', '/reports', '/alerts', '/calendar', '/stations', '/health', '/faq']) {
   test(`${path} fits a 375px viewport`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('main')).toBeVisible();

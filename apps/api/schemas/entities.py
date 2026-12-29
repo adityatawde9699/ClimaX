@@ -7,7 +7,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from schemas.ai import (
     AIExplanationSchema,
@@ -40,6 +40,18 @@ class IncidentSeverity(str, Enum):
     HIGH = "HIGH"
     VERY_HIGH = "VERY_HIGH"
     CRITICAL = "CRITICAL"
+
+
+class EmissionLevel(str, Enum):
+    LOW = "LOW"
+    MODERATE = "MODERATE"
+    HIGH = "HIGH"
+
+
+class LocationPrecision(str, Enum):
+    DEVICE = "DEVICE"
+    ADDRESS = "ADDRESS"
+    AREA = "AREA"
 
 
 class AlertChannel(str, Enum):
@@ -112,6 +124,7 @@ class SensorRead(BaseModel):
     external_sensor_id: str
     sensor_type: SensorType
     model_name: str
+    location_name: str | None = None
     location: CoordinatesDTO
     is_calibrated: bool
     is_active: bool
@@ -144,11 +157,26 @@ class EnvironmentalObservationRead(EnvironmentalObservationCreate):
 
 # 6. CitizenReport DTOs
 class CitizenReportCreate(BaseModel):
-    location: CoordinatesDTO
-    address_text: str | None = None
+    """The place is the device's location when given, otherwise it is found from the address."""
+
+    location: CoordinatesDTO | None = None
+    address_text: str | None = Field(default=None, max_length=500)
+    pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
     category: PollutionCategory
+    emission_level: EmissionLevel | None = None
     description: str
     media_urls: list[str] = Field(default_factory=list)
+
+    @field_validator("address_text", "pincode", mode="before")
+    @classmethod
+    def blank_is_missing(cls, value):
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def has_a_place(self):
+        if self.location is None and not self.address_text and not self.pincode:
+            raise ValueError("Give an address, a pincode or a location")
+        return self
 
 
 class CitizenReportRead(BaseModel):
@@ -157,7 +185,11 @@ class CitizenReportRead(BaseModel):
     tier: InformationTier = InformationTier.OBSERVED
     location: CoordinatesDTO
     address_text: str | None = None
+    pincode: str | None = None
+    location_precision: LocationPrecision | None = None
+    matched_place: str | None = None
     category: PollutionCategory
+    emission_level: EmissionLevel | None = None
     description: str
     media_urls: list[str]
     status: str

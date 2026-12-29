@@ -9,11 +9,12 @@ anything added to the seeded incidents during a demo is removed.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from zlib import crc32
 
 from integrations.cache import cache
 from repositories.sensitive_sites import SensitiveSiteRepository
 from security.jwt import hash_password
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, insert, select, update
 
 from core.config import settings
 from core.database import AsyncSessionLocal
@@ -109,6 +110,8 @@ SITES = (
     ("school-18", "Vidnyan Vardhini High School", "SCHOOL", 19.87666, 75.33607, "Rokadiya Hanuman Colony"),
     ("school-19", "Swami Vivekanand School", "SCHOOL", 19.88900, 75.30494, "Padegaon Road"),
     ("school-20", "Ravindranath Tagore School", "SCHOOL", 19.87931, 75.32253, "Samarth Nagar"),
+    ("hospital-11", "Matoshri Hospital", "HOSPITAL", 19.86610, 75.36713, "CIDCO N-3"),
+    ("hospital-12", "Synergy Hospital", "HOSPITAL", 19.86809, 75.36736, "CIDCO N-3"),
     ("hospital-06", "Seth Nandlal Dhoot Hospital", "HOSPITAL", 19.87234, 75.38750, "Chikalthana"),
     ("hospital-07", "District Civil Hospital, Chikalthana", "HOSPITAL", 19.88161, 75.38229, "Chikalthana"),
     ("hospital-08", "Kamalnayan Bajaj Hospital", "HOSPITAL", 19.85138, 75.31493, "Beed Bypass"),
@@ -179,6 +182,31 @@ STATIONS = (
 SMOKE_LOCATION = (19.8848, 75.3615)
 DUST_LOCATION = (19.8640, 75.3130)
 REPORT_HERE = (19.8735, 75.3570)
+REPORT_HERE_ADDRESS = "Sant Meera School, N-3 CIDCO"
+# Where OpenStreetMap places that address.
+REPORT_HERE_ADDRESS_AT = (19.87118, 75.36199)
+
+STATION_NAMES = {
+    "demo-sensor-cidco": "CIDCO N-6",
+    "demo-sensor-station-road": "Station Road",
+    "demo-sensor-jalna-road": "Jalna Road",
+    "demo-sensor-chikalthana": "Chikalthana",
+    "demo-sensor-aurangpura": "Aurangpura",
+    "demo-sensor-beed-bypass": "Beed Bypass",
+    "demo-sensor-harsul": "Harsul",
+}
+# Earlier days for the AQI calendar: four readings a day around a usual PM2.5 for each station.
+HISTORY_DAYS = 60
+HISTORY_HOURS = (0, 6, 12, 18)
+USUAL_PM25 = {
+    "demo-sensor-cidco": 58,
+    "demo-sensor-station-road": 70,
+    "demo-sensor-jalna-road": 84,
+    "demo-sensor-chikalthana": 88,
+    "demo-sensor-aurangpura": 68,
+    "demo-sensor-beed-bypass": 74,
+    "demo-sensor-harsul": 40,
+}
 
 # Cases already under way, so the queue shows every stage. None uses the category OTHER, which
 # marks incidents opened by the risk check. Times are in hours before the current hour.
@@ -194,6 +222,8 @@ QUEUE = (
         "updated": 4,
         "report": "Dark smoke from a factory chimney since early morning. Strong chemical smell.",
         "address": "Chikalthana industrial area",
+        "pincode": "431006",
+        "level": "HIGH",
     },
     {
         "name": "aurangpura",
@@ -206,6 +236,8 @@ QUEUE = (
         "updated": 2,
         "report": "Vehicles stuck with engines running outside the school gate every morning.",
         "address": "Aurangpura market",
+        "pincode": "431001",
+        "level": "MODERATE",
         "crew": ("TRAFFIC_DIVERSION", "Traffic police", "Diverting heavy vehicles.", None, None),
     },
     {
@@ -219,6 +251,8 @@ QUEUE = (
         "updated": 3,
         "report": "Trucks raise thick dust on the broken shoulder. Shops keep their shutters down.",
         "address": "Beed Bypass",
+        "pincode": "431005",
+        "level": "MODERATE",
         "crew": ("ROAD_WATERING", "Municipal field team", "Watered and swept the road.", 6, 4),
     },
 )
@@ -233,6 +267,8 @@ WAITING_REPORTS = (
         "WASTE_INCINERATION",
         (19.9098, 75.3512),
         "Harsul",
+        "431008",
+        "MODERATE",
         "Garbage being burnt behind the vegetable market. It happens most evenings.",
     ),
     (
@@ -242,6 +278,8 @@ WAITING_REPORTS = (
         "CONSTRUCTION_DUST",
         (19.8590, 75.3400),
         "Garkheda",
+        "431009",
+        "LOW",
         "Uncovered sand and cement at a building site. Dust blows into nearby houses.",
     ),
 )
@@ -392,6 +430,53 @@ class Seeder:
         await remove(Organization, stale(Organization))
 
 
+def spread(text: str, low: float, high: float) -> float:
+    """A number between low and high that is always the same for the same text."""
+    return low + (high - low) * (crc32(text.encode()) % 1000) / 999
+
+
+def reading(sensor_id: str, item_id: str, taken_at: datetime, fine: float, coarse: float) -> dict:
+    return {
+        "id": item_id,
+        "sensor_id": sensor_id,
+        "timestamp": taken_at,
+        "tier": "OBSERVED",
+        "quality_flag": "VALID",
+        "pm25": float(fine),
+        "pm10": float(coarse),
+        "aqi": float(india_aqi(fine, coarse)[0]),
+        "created_at": taken_at,
+        "updated_at": taken_at,
+    }
+
+
+def earlier_readings(sensor_id: str, before: datetime) -> list[dict]:
+    """Sample readings that depend only on the date, so every run writes the same days."""
+    rows = []
+    midnight = before.replace(hour=0)
+    for days in range(HISTORY_DAYS + 1):
+        day = midnight - timedelta(days=days)
+        # Weather moves the whole city together. Each station adds a little of its own.
+        city = spread(f"{day:%G-%V}", 0.7, 1.25) * spread(f"{day:%F}", 0.75, 1.3)
+        for hour in HISTORY_HOURS:
+            taken_at = day.replace(hour=hour)
+            if taken_at >= before:
+                continue
+            fine = round(
+                USUAL_PM25[sensor_id] * city * spread(f"{sensor_id}{taken_at:%F%H}", 0.85, 1.15)
+            )
+            rows.append(
+                reading(
+                    sensor_id,
+                    f"{sensor_id.replace('sensor', 'h')}-{taken_at:%y%m%d%H}",
+                    taken_at,
+                    fine,
+                    round(fine * 1.6),
+                )
+            )
+    return rows
+
+
 async def seed_stations(seeder: Seeder) -> None:
     await seeder.put(
         DataSource,
@@ -404,6 +489,7 @@ async def seed_stations(seeder: Seeder) -> None:
         meta_info={"demo": True, "coverage": "Chhatrapati Sambhajinagar"},
     )
     await seeder.session.flush()
+    readings = []
     for sensor_id, code, latitude, longitude, pm25, pm10 in STATIONS:
         await seeder.put(
             Sensor,
@@ -412,27 +498,26 @@ async def seed_stations(seeder: Seeder) -> None:
             external_sensor_id=code,
             sensor_type="GOVERNMENT_STATION",
             model_name="Sample station",
+            location_name=STATION_NAMES[sensor_id],
             latitude=latitude,
             longitude=longitude,
             is_calibrated=True,
             is_active=True,
             last_ping_at=seeder.now,
         )
-        await seeder.session.flush()
         for hours, (fine, coarse) in enumerate(zip(reversed(pm25), reversed(pm10), strict=True)):
-            taken_at = seeder.ago(hours)
-            await seeder.put(
-                EnvironmentalObservation,
-                f"{sensor_id}-{hours:02d}",
-                at=taken_at,
-                sensor_id=sensor_id,
-                timestamp=taken_at,
-                tier="OBSERVED",
-                quality_flag="VALID",
-                pm25=float(fine),
-                pm10=float(coarse),
-                aqi=float(india_aqi(fine, coarse)[0]),
-            )
+            item_id = f"{sensor_id}-{hours:02d}"
+            readings.append(reading(sensor_id, item_id, seeder.ago(hours), fine, coarse))
+        readings += earlier_readings(sensor_id, seeder.ago(len(pm25) - 1))
+    # Written in one go: a hosted database is too far away for a round trip per reading.
+    await seeder.session.flush()
+    await seeder.session.execute(
+        delete(EnvironmentalObservation)
+        .where(EnvironmentalObservation.id.like("demo-%"))
+        .execution_options(synchronize_session=False)
+    )
+    await seeder.session.execute(insert(EnvironmentalObservation), readings)
+    seeder.written[EnvironmentalObservation] = {item["id"] for item in readings}
 
 
 async def seed_smoke_story(seeder: Seeder, account_ids: dict[str, str]) -> None:
@@ -483,6 +568,9 @@ async def seed_smoke_story(seeder: Seeder, account_ids: dict[str, str]) -> None:
         latitude=latitude,
         longitude=longitude,
         address_text="Open ground, CIDCO N-6",
+        pincode="431003",
+        location_precision="ADDRESS",
+        emission_level="HIGH",
         category="WASTE_INCINERATION",
         description="Thick smoke from burning waste on open ground near a school. Children are coughing.",
         media_urls=["sample://citizen-reports/smoke-near-school.jpg"],
@@ -616,6 +704,8 @@ async def seed_queue(seeder: Seeder, account_ids: dict[str, str]) -> None:
             case["category"],
             case["location"],
             case["address"],
+            case["pincode"],
+            case["level"],
             case["report"],
             incident_id,
         )
@@ -646,6 +736,8 @@ async def put_report(
     category: str,
     location: tuple[float, float],
     address: str,
+    pincode: str,
+    level: str,
     description: str,
     incident_id: str | None = None,
 ) -> None:
@@ -658,6 +750,9 @@ async def put_report(
         latitude=location[0],
         longitude=location[1],
         address_text=address,
+        pincode=pincode,
+        location_precision="ADDRESS",
+        emission_level=level,
         category=category,
         description=description,
         media_urls=[],

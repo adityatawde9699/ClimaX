@@ -23,6 +23,7 @@ def serialize(sensor: Sensor) -> dict:
         "external_sensor_id": sensor.external_sensor_id,
         "sensor_type": sensor.sensor_type,
         "model_name": sensor.model_name,
+        "location_name": sensor.location_name,
         "location": {"latitude": sensor.latitude, "longitude": sensor.longitude},
         "is_calibrated": sensor.is_calibrated,
         "is_active": sensor.is_active,

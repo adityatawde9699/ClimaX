@@ -62,8 +62,9 @@ Point to **Air before and after**.
 
 ### 1:50 Do it live
 
-1. Click **All reports**. Type latitude `19.8735` and longitude `75.3570`,
-   describe the smoke, and click **Send report**. The message says the report is
+1. Click **All reports**. Choose the type and the emission level, describe the
+   smoke, and type the address `Sant Meera School, N-3 CIDCO` and the pincode
+   `431003`. Click **Send report**. It takes a few seconds to find the address. The message says the report is
    now part of an open case.
 2. Click **Overview**. Under **Open incidents**, click the new **Automatic very
    high risk incident**. Your report is on its page.
@@ -74,7 +75,7 @@ Point to **Air before and after**.
 6. Click **Mark as mitigated**, then **Mark as resolved**.
 
 > "Nobody typed in a priority. The report triggered the check, and the air
-> reading and the four schools and hospitals nearby made it very high."
+> reading and the schools and hospitals nearby made it very high."
 >
 > "Each step is recorded with who was sent and when. This one can't show a
 > before-and-after result yet: we wait at least six hours for new readings
@@ -91,10 +92,14 @@ without sending a crew, so there is nothing to measure.
 ## Likely questions
 
 - **Is this real data?** The incident and station readings are samples, and the
-  station codes start with `SAMPLE-`. Wind and current forecasts are live.
+  station codes on the **Stations** page start with `SAMPLE-`. The AQI calendar
+  is built from the same kind of samples. Wind and current forecasts are live.
 - **Why does the forecast fall so sharply after "Now"?** "Now" is a sample reading
   and the later hours are the live forecast, so the two do not join up. With
   real stations both would describe the same air.
+- **What if the address is not on the map?** The form says so and asks for a
+  landmark, a pincode or the phone's location. With only a pincode or suburb the
+  report is saved for an officer, and no incident opens from a rough location.
 - **Does every report open an incident?** No. The report only triggers the check;
   it does not raise the score. In cleaner air, or far from schools and
   hospitals, it waits in the list for an officer.

@@ -31,7 +31,7 @@ PYTHONPATH=apps/api python scripts/seed-demo.py
 ```
 
 The seed adds the three public demo roles, seven sample stations, 20 schools and
-10 hospitals (real places from OpenStreetMap), one incident followed from a
+12 hospitals (real places from OpenStreetMap), one incident followed from a
 citizen report to resolution, one open incident to walk through live, three more
 at the stages in between, and six citizen reports. Running it
 again moves the timestamps to the current hour and undoes changes made to the

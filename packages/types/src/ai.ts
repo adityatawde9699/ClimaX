@@ -52,4 +52,8 @@ export type PollutionCategory =
   | 'ROAD_DUST'
   | 'FIRE_INCIDENT'
   | 'HAZARDOUS_CHEMICAL'
+  | 'GENERATOR_SMOKE'
+  | 'STONE_CRUSHER_DUST'
+  | 'FIRECRACKERS'
+  | 'FOUL_ODOUR'
   | 'OTHER';
