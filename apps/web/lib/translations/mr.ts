@@ -545,6 +545,7 @@ export const marathi: Record<keyof typeof hindi, string> = {
   'Needs action': 'कार्यवाही आवश्यक',
   'Open case': 'प्रकरण पाहा',
   'No open cases right now': 'सध्या खुली प्रकरणे नाहीत',
+  'What residents have reported, and how far each report has got': 'नागरिकांनी काय कळवले, आणि प्रत्येक तक्रारीवर कुठपर्यंत कारवाई झाली',
   'My reports': 'माझ्या तक्रारी',
   'You have not sent a report yet': 'तुम्ही अद्याप तक्रार पाठवलेली नाही',
   Received: 'मिळाली',

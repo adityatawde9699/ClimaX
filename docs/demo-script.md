@@ -67,11 +67,13 @@ Point to **Air before and after**.
 
 ### 1:50 Do it live
 
-1. Click **All reports**. Type the address `Sant Meera School, N-3 CIDCO` and
-   the pincode `431003`, choose the type and the emission level, describe the
-   smoke, and click **Send report**. The message says the report is now part of
-   an open case.
-2. Click **Open case**. Your report and a map of the place are on the page.
+1. Sign out with the button at the bottom of the menu, and choose **Citizen**.
+   Type the address `Sant Meera School, N-3 CIDCO` and the pincode `431003`,
+   choose the type and the emission level, describe the smoke, and click
+   **Send report**. The message says the report is now part of an open case.
+2. Sign out and choose **Authority**. The new case is first under **Needs
+   action**, as **Automatic very high risk incident**. Click its name. The
+   report and a map of the place are on the page.
 3. Click **Mark as investigating**.
 4. Click **Send a crew**, choose the type of crew, then click **Send crew**.
 5. Click **Mark executed**, then **Mark completed**.
@@ -84,8 +86,9 @@ Point to **Air before and after**.
 > before-and-after result yet: we wait at least six hours for new readings
 > instead of claiming success straight away."
 
-To show the resident's side, sign in as **Citizen**. **My reports** shows how far
-each report has got, and the air result once its case is resolved.
+Only citizens can send reports; officers see the list and act on it. If you have
+time, sign in as **Citizen** again: **My reports** shows how far each report has
+got, and the air result once its case is resolved.
 
 ### 2:45 Close
 

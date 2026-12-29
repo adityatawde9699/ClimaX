@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(
 async def client(database, memory_cache, monkeypatch):
     await seed_demo.seed()
     monkeypatch.setattr(settings, "RISK_AUTO_INCIDENT_ORGANIZATION_ID", seed_demo.DEMO_ORG_ID)
-    citizen = SimpleNamespace(id="demo-citizen-user")
+    citizen = SimpleNamespace(id="demo-citizen-user", role="CITIZEN")
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: citizen)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client

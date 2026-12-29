@@ -543,6 +543,7 @@ export const hindi = {
   'Needs action': 'कार्रवाई ज़रूरी',
   'Open case': 'मामला देखें',
   'No open cases right now': 'अभी कोई खुला मामला नहीं',
+  'What residents have reported, and how far each report has got': 'नागरिकों ने क्या बताया, और हर शिकायत पर कहाँ तक कार्रवाई हुई',
   'My reports': 'मेरी शिकायतें',
   'You have not sent a report yet': 'आपने अभी तक कोई शिकायत नहीं भेजी है',
   Received: 'मिली',

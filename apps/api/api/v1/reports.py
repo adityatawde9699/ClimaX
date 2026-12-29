@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from integrations.gcs_adapter import GCSAdapter
 from pydantic import BaseModel, Field
 from repositories.sensitive_sites import SensitiveSiteRepository
-from security.jwt import get_current_user
+from security.jwt import require_roles
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,9 @@ from services.place_service import PlaceService
 from services.risk_service import RiskService
 
 router = APIRouter(prefix="/reports", tags=["Citizen Reports"])
+
+# Officers act on reports; they do not send them.
+reporter = require_roles("CITIZEN", "RESEARCHER")
 
 ALLOWED_REPORT_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "video/mp4"}
 ALLOWED_REPORT_EXTENSIONS = {
@@ -69,7 +72,7 @@ def serialize_report(item: CitizenReport) -> dict:
 async def submit_citizen_report(
     report: CitizenReportCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(reporter),
 ):
     if report.location is not None:
         latitude, longitude = report.location.latitude, report.location.longitude
@@ -141,7 +144,7 @@ async def list_citizen_reports(
 @router.post("/upload-url", response_model=ApiResponse[dict])
 async def create_report_upload_url(
     payload: ReportUploadRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(reporter),
 ):
     if payload.content_type not in ALLOWED_REPORT_MEDIA_TYPES:
         raise HTTPException(422, "Unsupported report media type")
