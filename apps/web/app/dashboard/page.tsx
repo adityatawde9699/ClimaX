@@ -10,8 +10,9 @@ import { AqiScale, EmptyState, ErrorNote, PageHeader, SeverityIndicator, StatusB
 import { siteConfig } from '@/config/site';
 import { useAlerts, useAnalytics, useHotspots, useIncidents, useObservations, useReports, useWeather } from '@/hooks/use-data';
 import { apiClient } from '@/lib/api-client';
-import { bandFor, formatCoordinates, guidanceFor, latestReadings, meanAqi } from '@/lib/aqi';
+import { bandFor, guidanceFor, latestReadings, meanAqi } from '@/lib/aqi';
 import { humanize, windFrom } from '@/lib/format';
+import { reportPlace } from '@/lib/reports';
 import { useLabels } from '@/lib/labels';
 import type { Alert, CitizenReport, Incident, Weather } from '@/types/api';
 
@@ -40,7 +41,7 @@ function LatestAlert({ alerts, loading }: { alerts: Alert[]; loading: boolean })
 
 function HealthGuidance({ aqi, stations }: { aqi: number | null; stations: number }) {
   const { t } = useLabels();
-  return <section className="panel p-5"><h2 className="panel-title">{t('Health guidance')}</h2><p className="mt-3 text-sm leading-5 text-ink-2">{t(guidanceFor(aqi))}</p>{aqi != null && <><div className="mt-4"><AqiScale/></div><p className="mt-2 text-[13px] leading-5 text-ink-3">{t('Mean AQI {aqi}, {band}. Stations: {count}', { aqi, band: t(bandFor(aqi).label), count: stations })}</p></>}</section>;
+  return <section className="panel p-5"><div className="flex items-baseline justify-between gap-3"><h2 className="panel-title">{t('Health guidance')}</h2><Link href="/health" className="text-link">{t('Advice by group')}</Link></div><p className="mt-3 text-sm leading-5 text-ink-2">{t(guidanceFor(aqi))}</p>{aqi != null && <><div className="mt-4"><AqiScale/></div><p className="mt-2 text-[13px] leading-5 text-ink-3">{t('Mean AQI {aqi}, {band}. Stations: {count}', { aqi, band: t(bandFor(aqi).label), count: stations })}</p></>}</section>;
 }
 
 function RecentReports({ items, loading }: { items: CitizenReport[]; loading: boolean }) {
@@ -48,7 +49,7 @@ function RecentReports({ items, loading }: { items: CitizenReport[]; loading: bo
   const visible = items.slice(0, 5);
   return <section className="panel">
     <div className="flex h-[72px] items-center justify-between gap-3 px-5"><h2 className="panel-title">{t('Citizen reports')}</h2><Link href="/reports" className="text-link">{t('All reports')}</Link></div>
-    {visible.length ? <ul className="divide-y divide-line border-t border-line">{visible.map((item) => <li key={item.id} className="px-5 py-4"><p className="line-clamp-2 text-sm leading-5 text-ink">{item.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{item.address_text || formatCoordinates(item.location)} · {date(item.created_at)}</p><div className="mt-2"><StatusBadge status={item.status}/></div></li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading reports…' : 'No reports yet')}/></div>}
+    {visible.length ? <ul className="divide-y divide-line border-t border-line">{visible.map((item) => <li key={item.id} className="px-5 py-4"><p className="line-clamp-2 text-sm leading-5 text-ink">{item.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{reportPlace(item)} · {date(item.created_at)}</p><div className="mt-2"><StatusBadge status={item.status}/></div></li>)}</ul> : <div className="border-t border-line"><EmptyState message={t(loading ? 'Loading reports…' : 'No reports yet')}/></div>}
   </section>;
 }
 

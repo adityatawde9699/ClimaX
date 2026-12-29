@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { siteConfig } from '@/config/site';
 import { apiClient } from '@/lib/api-client';
-import type { Alert, AnalyticsSummary, CitizenReport, Incident, Intervention, InterventionEffect, Observation, Prediction, RiskAssessment, Sensor, User, Weather } from '@/types/api';
+import type { Alert, AnalyticsSummary, AqiDay, CitizenReport, Incident, Intervention, InterventionEffect, Observation, Prediction, RiskAssessment, Sensor, User, Weather } from '@/types/api';
 
 const { lat: cityLat, lng: cityLng } = siteConfig.defaultMapCenter;
 
@@ -22,6 +22,7 @@ export const useHotspots = () => useApiQuery<RiskAssessment[]>(['risk-hotspots']
 export const useRisk = (lat = cityLat, lng = cityLng) => useApiQuery<RiskAssessment>(['risk', lat, lng], `/risk?lat=${lat}&lng=${lng}`);
 export const useWeather = (lat = cityLat, lng = cityLng) => useApiQuery<Weather>(['weather', lat, lng], `/weather?lat=${lat}&lng=${lng}`);
 export const useAnalytics = () => useApiQuery<AnalyticsSummary>(['analytics-summary'], '/analytics/summary');
+export const useAqiCalendar = (year: number, month: number, sensorId = '') => useApiQuery<AqiDay[]>(['aqi-calendar', year, month, sensorId], `/analytics/aqi-calendar?year=${year}&month=${month}${sensorId ? `&sensor_id=${encodeURIComponent(sensorId)}` : ''}`);
 export const useCurrentUser = (enabled = true) => useApiQuery<User>(['current-user'], '/users/me', enabled);
 
 export function useMap() {

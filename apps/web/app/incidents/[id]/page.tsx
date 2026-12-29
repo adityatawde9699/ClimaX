@@ -8,6 +8,7 @@ import { ErrorNote, LoadingSkeleton, SeverityIndicator, StatusBadge } from '@/co
 import { useIncident, useInterventionEffect, useInterventions, useReports } from '@/hooks/use-data';
 import { apiClient } from '@/lib/api-client';
 import { formatCoordinates, riskOutOf100 } from '@/lib/aqi';
+import { reportPlace } from '@/lib/reports';
 import { humanize } from '@/lib/format';
 import { useLabels } from '@/lib/labels';
 import type { CitizenReport, Incident, Intervention } from '@/types/api';
@@ -30,7 +31,7 @@ function AirBeforeAndAfter({ intervention }: { intervention: Intervention }) {
 
 function SourceReport({ report }: { report: CitizenReport }) {
   const { t, date } = useLabels();
-  return <section className="panel p-5"><h2 className="panel-title">{t('Citizen report')}</h2><p className="mt-3 text-sm leading-5 text-ink">{report.description}</p><p className="mt-2 text-[13px] leading-5 text-ink-3">{[t(humanize(report.category)), report.address_text, date(report.created_at), report.media_urls.length ? t('With photo or video') : null].filter(Boolean).join(' · ')}</p></section>;
+  return <section className="panel p-5"><h2 className="panel-title">{t('Citizen report')}</h2><p className="mt-3 text-sm leading-5 text-ink">{report.description}</p><p className="mt-2 text-[13px] leading-5 text-ink-3">{[t(humanize(report.category)), report.emission_level && t('Emission: {level}', { level: t(humanize(report.emission_level)) }), reportPlace(report), date(report.created_at), report.media_urls.length ? t('With photo or video') : null].filter(Boolean).join(' · ')}</p></section>;
 }
 
 export default function IncidentPage() {
@@ -60,7 +61,7 @@ export default function IncidentPage() {
       {item.status === 'RESOLVED' && interventions.filter((entry) => entry.completed_at).map((entry) => <AirBeforeAndAfter key={entry.id} intervention={entry}/>)}
       <section className="panel"><h2 className="panel-title px-5 py-4">{t('Crew response')}</h2>{interventions.length ? <ul className="divide-y divide-line border-t border-line">{interventions.map((intervention) => { const status = intervention.completed_at ? 'COMPLETED' : intervention.executed_at ? 'EXECUTED' : 'DISPATCHED'; return <li key={intervention.id} className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium leading-5 text-ink">{t(humanize(intervention.intervention_type))}</p><p className="mt-1 max-w-xl text-sm leading-5 text-ink-2">{intervention.action_summary}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{intervention.executing_agency} · {t('Sent {time}', { time: date(intervention.dispatched_at) })}</p></div><div className="flex shrink-0 items-center gap-4"><StatusBadge status={status}/>{status === 'DISPATCHED' && <button type="button" onClick={() => updateIntervention.mutate({ intervention, status: 'EXECUTED' })} className="secondary-button">{t('Mark executed')}</button>}{status === 'EXECUTED' && <button type="button" onClick={() => updateIntervention.mutate({ intervention, status: 'COMPLETED' })} className="secondary-button">{t('Mark completed')}</button>}</div></li>; })}</ul> : <p className="border-t border-line px-5 py-6 text-sm text-ink-2">{t('No crew has been sent yet')}</p>}{updateIntervention.error && <div className="px-5 pb-5"><ErrorNote>{updateIntervention.error.message}</ErrorNote></div>}</section>
       </div>
-      <div className="grid gap-4">{reports.map((report) => <SourceReport key={report.id} report={report}/>)}<section className="panel p-5"><h2 className="panel-title">{t('Details')}</h2><dl className="mt-4 space-y-3 text-sm leading-5">{[['Risk score', item.risk_score == null ? t('Not scored yet') : t('{score} of 100', { score: riskOutOf100(item.risk_score) })], ['Location', formatCoordinates(item.location)], ['Assigned to', item.assigned_officer_id || t('Unassigned')], ['Incident ID', item.id]].map(([term, detail]) => <div key={term} className="flex justify-between gap-4"><dt className="shrink-0 text-ink-3">{t(String(term))}</dt><dd className="min-w-0 break-words text-right text-ink">{detail}</dd></div>)}</dl></section></div>
+      <div className="grid gap-4">{reports.map((report) => <SourceReport key={report.id} report={report}/>)}<section className="panel p-5"><h2 className="panel-title">{t('Details')}</h2><dl className="mt-4 space-y-3 text-sm leading-5">{[['Risk score', item.risk_score == null ? t('Not scored yet') : t('{score} of 100', { score: riskOutOf100(item.risk_score) })], ['Location', reports[0] ? reportPlace(reports[0]) : formatCoordinates(item.location)], ['Assigned to', item.assigned_officer_id || t('Unassigned')], ['Incident ID', item.id]].map(([term, detail]) => <div key={term} className="flex justify-between gap-4"><dt className="shrink-0 text-ink-3">{t(String(term))}</dt><dd className="min-w-0 break-words text-right text-ink">{detail}</dd></div>)}</dl></section></div>
     </div>
   </div>;
 }

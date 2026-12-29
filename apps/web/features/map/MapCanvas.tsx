@@ -6,7 +6,7 @@ import type * as Leaflet from 'leaflet';
 import { AqiReading, AqiScale, LoadingSkeleton, Segmented, horizonOptions } from '@/components/ui';
 import { siteConfig } from '@/config/site';
 import { useHotspots, useIncidents, useInterventions, useObservations, usePredictions, useSensors } from '@/hooks/use-data';
-import { bandFor, formatCoordinates, latestReadings, riskOutOf100, severityColor } from '@/lib/aqi';
+import { bandFor, latestReadings, riskOutOf100, severityColor, stationName } from '@/lib/aqi';
 import { formatDateTime, humanize } from '@/lib/format';
 import { useLabels } from '@/lib/labels';
 import type { Coordinates, Sensor } from '@/types/api';
@@ -44,8 +44,8 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
   const needle = query.trim().toLowerCase();
   const match = useMemo(() => {
     if (!needle) return null;
-    const sensor = sensors.find((item) => item.external_sensor_id.toLowerCase().includes(needle));
-    if (sensor) return { name: sensor.external_sensor_id, location: sensor.location };
+    const sensor = sensors.find((item) => `${item.external_sensor_id} ${stationName(item)}`.toLowerCase().includes(needle));
+    if (sensor) return { name: stationName(sensor), location: sensor.location };
     const incident = incidents.find((item) => item.title.toLowerCase().includes(needle));
     return incident ? { name: incident.title, location: incident.location } : null;
   }, [needle, sensors, incidents]);
@@ -110,7 +110,7 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
     if (layers.sensors) sensors.forEach((sensor) => {
       const aqi = readings.get(sensor.id)?.aqi;
       const band = aqi == null ? null : bandFor(aqi);
-      const text = `${sensor.external_sensor_id}, ${aqi == null ? 'no current reading' : `AQI ${Math.round(aqi)}, ${band?.label.toLowerCase()}`}`;
+      const text = `${stationName(sensor)}, ${aqi == null ? 'no current reading' : `AQI ${Math.round(aqi)}, ${band?.label.toLowerCase()}`}`;
       L.marker([sensor.location.latitude, sensor.location.longitude], {
         alt: text,
         icon: L.divIcon({ className: 'station-marker', iconSize: [40, 28], html: `<span style="background:${band?.color ?? '#232325'};color:${band?.on ?? '#a1a1a6'}">${aqi == null ? '–' : Math.round(aqi)}</span>` }),
@@ -152,9 +152,9 @@ export function MapCanvas({ compact = false, query = '' }: { compact?: boolean; 
     <div className={`relative isolate ${height}`}>
       <div ref={containerRef} className="h-full w-full"/>
       {selected && <aside className="absolute left-3 top-3 z-[1000] w-64 rounded-lg border border-line-strong bg-card p-4 shadow-float">
-        <div className="flex items-start justify-between gap-3"><p className="font-mono text-sm font-medium text-ink">{selected.external_sensor_id}</p><button type="button" onClick={() => setSelected(null)} className="-m-1 rounded-md p-1 text-ink-3 hover:text-ink" aria-label="Close details"><X size={16}/></button></div>
+        <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium text-ink">{stationName(selected)}</p><button type="button" onClick={() => setSelected(null)} className="-m-1 rounded-md p-1 text-ink-3 hover:text-ink" aria-label="Close details"><X size={16}/></button></div>
         {reading ? <><div className="mt-3"><AqiReading aqi={reading.aqi}/></div><dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">{reading.pm25 != null && <><dt className="text-ink-3">PM2.5</dt><dd className="text-right text-ink-2">{reading.pm25.toFixed(1)} µg/m³</dd></>}<dt className="text-ink-3">Read</dt><dd className="text-right text-ink-2">{formatDateTime(reading.timestamp)}</dd><dt className="text-ink-3">Quality</dt><dd className="text-right text-ink-2">{humanize(reading.quality_flag ?? 'UNSPECIFIED')}</dd></dl></> : <p className="mt-3 text-[13px] text-ink-2">No current reading</p>}
-        <p className="mt-3 font-mono text-xs text-ink-3">{formatCoordinates(selected.location)}</p>
+        <p className="mt-3 font-mono text-xs text-ink-3">{selected.external_sensor_id}</p>
       </aside>}
     </div>
     {!compact && <div className="flex items-start gap-4 border-t border-line px-4 pb-1 pt-3"><p className="-mt-1.5 shrink-0 text-[13px] leading-5 text-ink-2">AQI, CPCB scale</p><div className="max-w-sm flex-1"><AqiScale/></div></div>}

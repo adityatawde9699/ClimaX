@@ -71,6 +71,7 @@ class Sensor(Base, TimestampMixin):
     external_sensor_id: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     sensor_type: Mapped[str] = mapped_column(String(50), nullable=False)
     model_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    location_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     latitude: Mapped[float] = mapped_column(Float, nullable=False)
     longitude: Mapped[float] = mapped_column(Float, nullable=False)
     geom = mapped_column(Geometry(geometry_type="POINT", srid=4326), nullable=False)
@@ -128,6 +129,13 @@ class CitizenReport(Base, TimestampMixin):
     longitude: Mapped[float] = mapped_column(Float, nullable=False)
     geom = mapped_column(Geometry(geometry_type="POINT", srid=4326), nullable=False)
     address_text: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pincode: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    # DEVICE, ADDRESS or AREA. An AREA report is only placed by suburb or pincode.
+    location_precision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # What the map calls the place the address was matched to.
+    matched_place: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # How strong the pollution looked to the citizen. It does not change the risk score.
+    emission_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
     category: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     media_urls: Mapped[list[str]] = mapped_column(JSON, default=list)

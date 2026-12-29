@@ -1,10 +1,13 @@
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from models.entities import Alert, CitizenReport, EnvironmentalObservation, Incident, Intervention
-from schemas.base import ApiResponse
+from schemas.base import ApiResponse, PaginatedResponse
+from services.aqi_calendar_service import AqiCalendarService
 from services.measurement_service import MeasurementService
 
 router = APIRouter(prefix="/analytics", tags=["Analytics & Research"])
@@ -24,6 +27,18 @@ async def summary(db: AsyncSession = Depends(get_db)):
             "interventions": await count(Intervention),
         }
     )
+
+
+@router.get("/aqi-calendar", response_model=PaginatedResponse[dict])
+async def aqi_calendar(
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    sensor_id: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """The average AQI of each day in a month, for one station or for all of them."""
+    days = await AqiCalendarService().month(db, year, month, sensor_id)
+    return PaginatedResponse(data=days, total=len(days))
 
 
 @router.get("/intervention-effectiveness", response_model=ApiResponse[dict])

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from integrations.gcs_adapter import GCSAdapter
 from pydantic import BaseModel, Field
+from repositories.sensitive_sites import SensitiveSiteRepository
 from security.jwt import get_current_user
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,7 @@ from core.database import get_db
 from models.entities import CitizenReport, User
 from schemas.base import ApiResponse, PaginatedResponse
 from schemas.entities import CitizenReportCreate, CitizenReportRead
+from services.place_service import PlaceService
 from services.risk_service import RiskService
 
 router = APIRouter(prefix="/reports", tags=["Citizen Reports"])
@@ -46,6 +48,10 @@ def serialize_report(item: CitizenReport) -> dict:
         "tier": item.tier,
         "location": {"latitude": item.latitude, "longitude": item.longitude},
         "address_text": item.address_text,
+        "pincode": item.pincode,
+        "location_precision": item.location_precision,
+        "matched_place": item.matched_place,
+        "emission_level": item.emission_level,
         "category": item.category,
         "description": item.description,
         "media_urls": item.media_urls,
@@ -65,13 +71,37 @@ async def submit_citizen_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    if report.location is not None:
+        latitude, longitude = report.location.latitude, report.location.longitude
+        precision, matched_place = "DEVICE", None
+    else:
+        try:
+            place = await PlaceService(SensitiveSiteRepository(db)).find(
+                report.address_text, report.pincode
+            )
+        except RuntimeError as exc:
+            raise HTTPException(
+                503, "Address search is not responding. Use your current location, or try again."
+            ) from exc
+        if place is None:
+            raise HTTPException(
+                422,
+                "We could not find this address in the city. Add a nearby landmark or the "
+                "pincode, or use your current location.",
+            )
+        latitude, longitude = place.latitude, place.longitude
+        precision, matched_place = place.precision, place.name
     item = CitizenReport(
         id=str(uuid4()),
         user_id=user.id,
-        latitude=report.location.latitude,
-        longitude=report.location.longitude,
-        geom=f"SRID=4326;POINT({report.location.longitude} {report.location.latitude})",
+        latitude=latitude,
+        longitude=longitude,
+        geom=f"SRID=4326;POINT({longitude} {latitude})",
         address_text=report.address_text,
+        pincode=report.pincode,
+        location_precision=precision,
+        matched_place=matched_place,
+        emission_level=report.emission_level.value if report.emission_level else None,
         category=report.category.value,
         description=report.description,
         media_urls=report.media_urls,
@@ -79,7 +109,9 @@ async def submit_citizen_report(
     db.add(item)
     await db.commit()
     await db.refresh(item)
-    await RiskService().check_report(db, item)
+    # The middle of a suburb or pincode can be kilometres from the smoke, so it proves nothing.
+    if precision != "AREA":
+        await RiskService().check_report(db, item)
     return ApiResponse(data=serialize_report(item))
 
 
@@ -91,7 +123,7 @@ async def list_citizen_reports(
     bbox: str | None = Query(default=None, description="west,south,east,north"),
     db: AsyncSession = Depends(get_db),
 ):
-    statement = select(CitizenReport)
+    statement = select(CitizenReport).order_by(CitizenReport.created_at.desc())
     if status:
         statement = statement.where(CitizenReport.status == status)
     if bbox:

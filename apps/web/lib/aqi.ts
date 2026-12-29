@@ -44,8 +44,11 @@ export const formatCoordinates = ({ latitude, longitude }: Coordinates) => `${la
 /** Within roughly 1 km counts as the same place. */
 export const samePlace = (a: Coordinates, b: Coordinates) => Math.abs(a.latitude - b.latitude) < 0.01 && Math.abs(a.longitude - b.longitude) < 0.01;
 
+export const stationName = (sensor: Sensor) => sensor.location_name || sensor.external_sensor_id;
+
 export function placeName(location: Coordinates, sensors: Sensor[]): string {
-  return sensors.find((sensor) => samePlace(sensor.location, location))?.external_sensor_id ?? formatCoordinates(location);
+  const sensor = sensors.find((item) => samePlace(item.location, location));
+  return sensor ? stationName(sensor) : formatCoordinates(location);
 }
 
 const severityColors: Record<string, string> = { LOW: '#85858b', MODERATE: '#e9c84a', HIGH: '#ea8a3e', VERY_HIGH: '#e5484d', CRITICAL: '#e5484d' };

@@ -9,11 +9,12 @@ anything added to the seeded incidents during a demo is removed.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from zlib import crc32
 
 from integrations.cache import cache
 from repositories.sensitive_sites import SensitiveSiteRepository
 from security.jwt import hash_password
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, insert, select, update
 
 from core.config import settings
 from core.database import AsyncSessionLocal
@@ -99,6 +100,23 @@ SITES = (
         75.31452,
         "Bansilal Nagar",
     ),
+    ("school-11", "Shriram High School", "SCHOOL", 19.87070, 75.38376, "Chikalthana"),
+    ("school-12", "Ujjwalatai Pawar School", "SCHOOL", 19.87063, 75.38449, "Chikalthana"),
+    ("school-13", "Sushiladevi School", "SCHOOL", 19.86971, 75.38454, "Chikalthana"),
+    ("school-14", "Shishu Vihar High School", "SCHOOL", 19.88445, 75.32665, "Aurangpura"),
+    ("school-15", "Sharada Mandir", "SCHOOL", 19.88240, 75.32788, "Aurangpura"),
+    ("school-16", "Saraswati Bhuvan", "SCHOOL", 19.88166, 75.32736, "Aurangpura"),
+    ("school-17", "Dnyaneshwar School", "SCHOOL", 19.89667, 75.32026, "Begumpura"),
+    ("school-18", "Vidnyan Vardhini High School", "SCHOOL", 19.87666, 75.33607, "Rokadiya Hanuman Colony"),
+    ("school-19", "Swami Vivekanand School", "SCHOOL", 19.88900, 75.30494, "Padegaon Road"),
+    ("school-20", "Ravindranath Tagore School", "SCHOOL", 19.87931, 75.32253, "Samarth Nagar"),
+    ("hospital-11", "Matoshri Hospital", "HOSPITAL", 19.86610, 75.36713, "CIDCO N-3"),
+    ("hospital-12", "Synergy Hospital", "HOSPITAL", 19.86809, 75.36736, "CIDCO N-3"),
+    ("hospital-06", "Seth Nandlal Dhoot Hospital", "HOSPITAL", 19.87234, 75.38750, "Chikalthana"),
+    ("hospital-07", "District Civil Hospital, Chikalthana", "HOSPITAL", 19.88161, 75.38229, "Chikalthana"),
+    ("hospital-08", "Kamalnayan Bajaj Hospital", "HOSPITAL", 19.85138, 75.31493, "Beed Bypass"),
+    ("hospital-09", "Cancer Hospital", "HOSPITAL", 19.89189, 75.32897, "Aam Khas"),
+    ("hospital-10", "AMC Hospital", "HOSPITAL", 19.91242, 75.35235, "Harsul"),
 )
 
 # Hourly PM2.5 and PM10 in µg/m³, oldest first. The last value is the current hour.
@@ -112,6 +130,14 @@ DUST_PM10 = (105, 108, 112, 118, 126, 137, 149, 162, 174, 183, 188, 192)
 # High now, with no incident yet: a report sent from REPORT_HERE during a demo opens one.
 JALNA_ROAD_PM25 = (58, 61, 65, 70, 77, 85, 94, 102, 108, 112, 114, 115)
 JALNA_ROAD_PM10 = tuple(round(value * 1.5) for value in JALNA_ROAD_PM25)
+CHIKALTHANA_PM25 = (62, 64, 67, 71, 75, 79, 82, 85, 87, 88, 89, 88)
+CHIKALTHANA_PM10 = tuple(round(value * 1.6) for value in CHIKALTHANA_PM25)
+AURANGPURA_PM25 = (41, 40, 43, 49, 58, 67, 73, 76, 74, 71, 70, 72)
+AURANGPURA_PM10 = tuple(round(value * 1.7) for value in AURANGPURA_PM25)
+BEED_BYPASS_PM25 = (55, 58, 61, 63, 64, 62, 58, 54, 50, 47, 45, 44)
+BEED_BYPASS_PM10 = (150, 162, 171, 178, 180, 172, 155, 138, 122, 110, 103, 99)
+HARSUL_PM25 = (31, 30, 30, 32, 34, 35, 36, 35, 34, 33, 33, 34)
+HARSUL_PM10 = tuple(round(value * 1.8) for value in HARSUL_PM25)
 
 # ID, station code, latitude, longitude, PM2.5, PM10
 STATIONS = (
@@ -126,11 +152,135 @@ STATIONS = (
         JALNA_ROAD_PM25,
         JALNA_ROAD_PM10,
     ),
+    (
+        "demo-sensor-chikalthana",
+        "SAMPLE-CHIKALTHANA",
+        19.8760,
+        75.3860,
+        CHIKALTHANA_PM25,
+        CHIKALTHANA_PM10,
+    ),
+    (
+        "demo-sensor-aurangpura",
+        "SAMPLE-AURANGPURA",
+        19.8835,
+        75.3280,
+        AURANGPURA_PM25,
+        AURANGPURA_PM10,
+    ),
+    (
+        "demo-sensor-beed-bypass",
+        "SAMPLE-BEED-BYPASS",
+        19.8490,
+        75.3230,
+        BEED_BYPASS_PM25,
+        BEED_BYPASS_PM10,
+    ),
+    ("demo-sensor-harsul", "SAMPLE-HARSUL", 19.9105, 75.3480, HARSUL_PM25, HARSUL_PM10),
 )
 
 SMOKE_LOCATION = (19.8848, 75.3615)
 DUST_LOCATION = (19.8640, 75.3130)
 REPORT_HERE = (19.8735, 75.3570)
+REPORT_HERE_ADDRESS = "Sant Meera School, N-3 CIDCO"
+
+STATION_NAMES = {
+    "demo-sensor-cidco": "CIDCO N-6",
+    "demo-sensor-station-road": "Station Road",
+    "demo-sensor-jalna-road": "Jalna Road",
+    "demo-sensor-chikalthana": "Chikalthana",
+    "demo-sensor-aurangpura": "Aurangpura",
+    "demo-sensor-beed-bypass": "Beed Bypass",
+    "demo-sensor-harsul": "Harsul",
+}
+# Earlier days for the AQI calendar: four readings a day around a usual PM2.5 for each station.
+HISTORY_DAYS = 60
+HISTORY_HOURS = (0, 6, 12, 18)
+USUAL_PM25 = {
+    "demo-sensor-cidco": 58,
+    "demo-sensor-station-road": 70,
+    "demo-sensor-jalna-road": 84,
+    "demo-sensor-chikalthana": 88,
+    "demo-sensor-aurangpura": 68,
+    "demo-sensor-beed-bypass": 74,
+    "demo-sensor-harsul": 40,
+}
+
+# Cases already under way, so the queue shows every stage. None uses the category OTHER, which
+# marks incidents opened by the risk check. Times are in hours before the current hour.
+QUEUE = (
+    {
+        "name": "chikalthana",
+        "title": "Factory smoke in the Chikalthana industrial area",
+        "status": "INVESTIGATING",
+        "category": "INDUSTRIAL_EMISSION",
+        "location": (19.8748, 75.3848),
+        "sensor": "demo-sensor-chikalthana",
+        "opened": 6,
+        "updated": 4,
+        "report": "Dark smoke from a factory chimney since early morning. Strong chemical smell.",
+        "address": "Chikalthana industrial area",
+        "pincode": "431006",
+        "level": "HIGH",
+    },
+    {
+        "name": "aurangpura",
+        "title": "Traffic fumes in the Aurangpura market",
+        "status": "DISPATCHED",
+        "category": "VEHICULAR_CONGESTION",
+        "location": (19.8830, 75.3285),
+        "sensor": "demo-sensor-aurangpura",
+        "opened": 5,
+        "updated": 2,
+        "report": "Vehicles stuck with engines running outside the school gate every morning.",
+        "address": "Aurangpura market",
+        "pincode": "431001",
+        "level": "MODERATE",
+        "crew": ("TRAFFIC_DIVERSION", "Traffic police", "Diverting heavy vehicles.", None, None),
+    },
+    {
+        "name": "beed-bypass",
+        "title": "Road dust on Beed Bypass",
+        "status": "MITIGATED",
+        "category": "ROAD_DUST",
+        "location": (19.8500, 75.3215),
+        "sensor": "demo-sensor-beed-bypass",
+        "opened": 9,
+        "updated": 3,
+        "report": "Trucks raise thick dust on the broken shoulder. Shops keep their shutters down.",
+        "address": "Beed Bypass",
+        "pincode": "431005",
+        "level": "MODERATE",
+        "crew": ("ROAD_WATERING", "Municipal field team", "Watered and swept the road.", 6, 4),
+    },
+)
+CREW_SENT = {"aurangpura": 2, "beed-bypass": 7}
+
+# Reports still waiting for an officer: name, hours ago, status, category, location, place, text.
+WAITING_REPORTS = (
+    (
+        "harsul",
+        3,
+        "SUBMITTED",
+        "WASTE_INCINERATION",
+        (19.9098, 75.3512),
+        "Harsul",
+        "431008",
+        "MODERATE",
+        "Garbage being burnt behind the vegetable market. It happens most evenings.",
+    ),
+    (
+        "garkheda",
+        8,
+        "TRIAGED",
+        "CONSTRUCTION_DUST",
+        (19.8590, 75.3400),
+        "Garkheda",
+        "431009",
+        "LOW",
+        "Uncovered sand and cement at a building site. Dust blows into nearby houses.",
+    ),
+)
 
 # The smoke story, in hours before the current hour. The measurement compares the 6 hours before
 # dispatch with hours 6 to 24 after it, so the after window has closed by the time of resolution.
@@ -278,6 +428,53 @@ class Seeder:
         await remove(Organization, stale(Organization))
 
 
+def spread(text: str, low: float, high: float) -> float:
+    """A number between low and high that is always the same for the same text."""
+    return low + (high - low) * (crc32(text.encode()) % 1000) / 999
+
+
+def reading(sensor_id: str, item_id: str, taken_at: datetime, fine: float, coarse: float) -> dict:
+    return {
+        "id": item_id,
+        "sensor_id": sensor_id,
+        "timestamp": taken_at,
+        "tier": "OBSERVED",
+        "quality_flag": "VALID",
+        "pm25": float(fine),
+        "pm10": float(coarse),
+        "aqi": float(india_aqi(fine, coarse)[0]),
+        "created_at": taken_at,
+        "updated_at": taken_at,
+    }
+
+
+def earlier_readings(sensor_id: str, before: datetime) -> list[dict]:
+    """Sample readings that depend only on the date, so every run writes the same days."""
+    rows = []
+    midnight = before.replace(hour=0)
+    for days in range(HISTORY_DAYS + 1):
+        day = midnight - timedelta(days=days)
+        # Weather moves the whole city together. Each station adds a little of its own.
+        city = spread(f"{day:%G-%V}", 0.7, 1.25) * spread(f"{day:%F}", 0.75, 1.3)
+        for hour in HISTORY_HOURS:
+            taken_at = day.replace(hour=hour)
+            if taken_at >= before:
+                continue
+            fine = round(
+                USUAL_PM25[sensor_id] * city * spread(f"{sensor_id}{taken_at:%F%H}", 0.85, 1.15)
+            )
+            rows.append(
+                reading(
+                    sensor_id,
+                    f"{sensor_id.replace('sensor', 'h')}-{taken_at:%y%m%d%H}",
+                    taken_at,
+                    fine,
+                    round(fine * 1.6),
+                )
+            )
+    return rows
+
+
 async def seed_stations(seeder: Seeder) -> None:
     await seeder.put(
         DataSource,
@@ -290,6 +487,7 @@ async def seed_stations(seeder: Seeder) -> None:
         meta_info={"demo": True, "coverage": "Chhatrapati Sambhajinagar"},
     )
     await seeder.session.flush()
+    readings = []
     for sensor_id, code, latitude, longitude, pm25, pm10 in STATIONS:
         await seeder.put(
             Sensor,
@@ -298,27 +496,26 @@ async def seed_stations(seeder: Seeder) -> None:
             external_sensor_id=code,
             sensor_type="GOVERNMENT_STATION",
             model_name="Sample station",
+            location_name=STATION_NAMES[sensor_id],
             latitude=latitude,
             longitude=longitude,
             is_calibrated=True,
             is_active=True,
             last_ping_at=seeder.now,
         )
-        await seeder.session.flush()
         for hours, (fine, coarse) in enumerate(zip(reversed(pm25), reversed(pm10), strict=True)):
-            taken_at = seeder.ago(hours)
-            await seeder.put(
-                EnvironmentalObservation,
-                f"{sensor_id}-{hours:02d}",
-                at=taken_at,
-                sensor_id=sensor_id,
-                timestamp=taken_at,
-                tier="OBSERVED",
-                quality_flag="VALID",
-                pm25=float(fine),
-                pm10=float(coarse),
-                aqi=float(india_aqi(fine, coarse)[0]),
-            )
+            item_id = f"{sensor_id}-{hours:02d}"
+            readings.append(reading(sensor_id, item_id, seeder.ago(hours), fine, coarse))
+        readings += earlier_readings(sensor_id, seeder.ago(len(pm25) - 1))
+    # Written in one go: a hosted database is too far away for a round trip per reading.
+    await seeder.session.flush()
+    await seeder.session.execute(
+        delete(EnvironmentalObservation)
+        .where(EnvironmentalObservation.id.like("demo-%"))
+        .execution_options(synchronize_session=False)
+    )
+    await seeder.session.execute(insert(EnvironmentalObservation), readings)
+    seeder.written[EnvironmentalObservation] = {item["id"] for item in readings}
 
 
 async def seed_smoke_story(seeder: Seeder, account_ids: dict[str, str]) -> None:
@@ -369,6 +566,9 @@ async def seed_smoke_story(seeder: Seeder, account_ids: dict[str, str]) -> None:
         latitude=latitude,
         longitude=longitude,
         address_text="Open ground, CIDCO N-6",
+        pincode="431003",
+        location_precision="ADDRESS",
+        emission_level="HIGH",
         category="WASTE_INCINERATION",
         description="Thick smoke from burning waste on open ground near a school. Children are coughing.",
         media_urls=["sample://citizen-reports/smoke-near-school.jpg"],
@@ -464,6 +664,101 @@ async def seed_open_incident(seeder: Seeder, account_ids: dict[str, str]) -> Non
     )
 
 
+async def seed_queue(seeder: Seeder, account_ids: dict[str, str]) -> None:
+    """Cases at the stages between open and resolved, each started by a citizen's report."""
+    readings = {station[0]: (station[4], station[5]) for station in STATIONS}
+    sites = SensitiveSiteRepository(seeder.session)
+    for case in QUEUE:
+        latitude, longitude = case["location"]
+        incident_id = f"demo-incident-{case['name']}"
+        fine, coarse = (values[-1 - case["opened"]] for values in readings[case["sensor"]])
+        receptors = await sites.count_within_radius(latitude, longitude)
+        score, severity = score_risk(india_aqi(fine, coarse)[0], receptors)
+        await seeder.put(
+            Incident,
+            incident_id,
+            at=seeder.ago(case["opened"]),
+            updated_at=seeder.ago(case["updated"]),
+            organization_id=DEMO_ORG_ID,
+            title=case["title"],
+            status=case["status"],
+            severity=severity,
+            category=case["category"],
+            latitude=latitude,
+            longitude=longitude,
+            assigned_officer_id=account_ids["AUTHORITY"],
+            risk_score=score,
+            ai_analysis_id=None,
+            resolved_at=None,
+            root_cause_summary=None,
+        )
+        await seeder.session.flush()
+        await put_report(
+            seeder,
+            account_ids,
+            case["name"],
+            case["opened"] + 1,
+            "LINKED",
+            case["category"],
+            case["location"],
+            case["address"],
+            case["pincode"],
+            case["level"],
+            case["report"],
+            incident_id,
+        )
+        if "crew" in case:
+            kind, agency, summary, executed, completed = case["crew"]
+            sent_at = seeder.ago(CREW_SENT[case["name"]])
+            await seeder.put(
+                Intervention,
+                f"demo-intervention-{case['name']}",
+                at=sent_at,
+                updated_at=seeder.ago(case["updated"]),
+                incident_id=incident_id,
+                intervention_type=kind,
+                dispatched_at=sent_at,
+                executed_at=seeder.ago(executed) if executed is not None else None,
+                completed_at=seeder.ago(completed) if completed is not None else None,
+                executing_agency=agency,
+                action_summary=summary,
+            )
+
+
+async def put_report(
+    seeder: Seeder,
+    account_ids: dict[str, str],
+    name: str,
+    hours_ago: float,
+    status: str,
+    category: str,
+    location: tuple[float, float],
+    address: str,
+    pincode: str,
+    level: str,
+    description: str,
+    incident_id: str | None = None,
+) -> None:
+    await seeder.put(
+        CitizenReport,
+        f"demo-report-{name}",
+        at=seeder.ago(hours_ago),
+        user_id=account_ids["CITIZEN"],
+        tier="OBSERVED",
+        latitude=location[0],
+        longitude=location[1],
+        address_text=address,
+        pincode=pincode,
+        location_precision="ADDRESS",
+        emission_level=level,
+        category=category,
+        description=description,
+        media_urls=[],
+        status=status,
+        incident_id=incident_id,
+    )
+
+
 async def seed_current_risk(seeder: Seeder) -> None:
     sites = SensitiveSiteRepository(seeder.session)
     for name, (latitude, longitude), station in (
@@ -518,6 +813,9 @@ async def seed(now: datetime | None = None) -> None:
         await session.flush()
         await seed_smoke_story(seeder, account_ids)
         await seed_open_incident(seeder, account_ids)
+        await seed_queue(seeder, account_ids)
+        for report in WAITING_REPORTS:
+            await put_report(seeder, account_ids, *report)
         await seed_current_risk(seeder)
         await session.flush()
         await seeder.remove_automatic_incidents()

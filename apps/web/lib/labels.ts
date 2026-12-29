@@ -6,7 +6,7 @@ import { formatDateTime } from '@/lib/format';
 /** Marathi for the app shell, dashboard and incident screens, keyed by the English text. */
 const marathi: Record<string, string> = {
   // Navigation
-  'Live overview': 'थेट आढावा', Overview: 'आढावा', 'Risk map': 'जोखीम नकाशा', Hotspots: 'हॉटस्पॉट', Forecast: 'अंदाज', Alerts: 'इशारे', Reports: 'तक्रारी', 'Cross-border view': 'सीमापार दृश्य', Analytics: 'विश्लेषण', 'Data explorer': 'डेटा शोधक', Settings: 'सेटिंग्ज',
+  'Live overview': 'थेट आढावा', Overview: 'आढावा', 'Risk map': 'जोखीम नकाशा', Hotspots: 'हॉटस्पॉट', Forecast: 'अंदाज', Alerts: 'इशारे', Reports: 'तक्रारी', 'Cross-border view': 'सीमापार दृश्य', Analytics: 'विश्लेषण', 'Data explorer': 'डेटा शोधक', Settings: 'सेटिंग्ज', 'AQI calendar': 'AQI दिनदर्शिका', 'Health impact': 'आरोग्यावर परिणाम', FAQ: 'नेहमीचे प्रश्न',
   'Search stations and incidents': 'केंद्रे आणि घटना शोधा', 'Demo data': 'नमुना डेटा', 'Sign out': 'साइन आउट',
 
   // Dashboard
@@ -17,7 +17,7 @@ const marathi: Record<string, string> = {
   N: 'उत्तर', NE: 'ईशान्य', E: 'पूर्व', SE: 'आग्नेय', S: 'दक्षिण', SW: 'नैऋत्य', W: 'पश्चिम', NW: 'वायव्य',
   'Citizen reports': 'नागरिकांच्या तक्रारी', 'All time': 'आतापर्यंत', 'All reports': 'सर्व तक्रारी', 'Loading reports…': 'तक्रारी लोड होत आहेत…', 'No reports yet': 'अद्याप तक्रार नाही',
   'Most severe alert': 'सर्वात गंभीर इशारा', 'All alerts': 'सर्व इशारे', 'All {count}': 'सर्व {count}', Sent: 'पाठवला', 'Not sent yet': 'अद्याप पाठवला नाही', 'Loading alerts…': 'इशारे लोड होत आहेत…', 'No active alerts': 'सक्रिय इशारे नाहीत', 'In app': 'ॲपमध्ये',
-  'Health guidance': 'आरोग्य मार्गदर्शन', 'Mean AQI {aqi}, {band}. Stations: {count}': 'सरासरी AQI {aqi}, {band}. केंद्रे: {count}',
+  'Health guidance': 'आरोग्य मार्गदर्शन', 'Advice by group': 'गटानुसार सल्ला', 'Mean AQI {aqi}, {band}. Stations: {count}': 'सरासरी AQI {aqi}, {band}. केंद्रे: {count}',
   'Waiting for sensor readings': 'नोंदींची प्रतीक्षा आहे',
   'Outdoor activity is suitable for most people': 'बहुतेक लोकांसाठी बाहेर वावरणे योग्य आहे',
   'Sensitive groups should watch prolonged outdoor activity': 'संवेदनशील व्यक्तींनी जास्त वेळ बाहेर राहताना काळजी घ्यावी',
@@ -49,8 +49,9 @@ const marathi: Record<string, string> = {
   'Average PM2.5, µg/m³': 'सरासरी PM2.5, µg/m³', 'Readings: {count}': 'नोंदी: {count}', 'Loading measurement…': 'मोजमाप लोड होत आहे…',
   'Stations within 2 km. Before is the 6 hours up to dispatch, after is 6 to 24 hours later. Weather also affects these readings.': '2 किमीच्या आतील केंद्रे. आधी म्हणजे पथक पाठवण्यापूर्वीचे 6 तास, नंतर म्हणजे त्यानंतरचे 6 ते 24 तास. या नोंदींवर हवामानाचाही परिणाम होतो.',
   'Not enough station readings nearby to compare': 'तुलनेसाठी जवळच्या केंद्रांच्या पुरेशा नोंदी नाहीत',
-  'Citizen report': 'नागरिकाची तक्रार', 'With photo or video': 'फोटो किंवा व्हिडिओसह',
-  'Waste incineration': 'कचरा जाळणे', 'Industrial emission': 'औद्योगिक उत्सर्जन', 'Construction dust': 'बांधकामाची धूळ', 'Vehicular congestion': 'वाहतूक कोंडी', Other: 'इतर',
+  'Citizen report': 'नागरिकाची तक्रार', 'Emission: {level}': 'उत्सर्जन: {level}', 'With photo or video': 'फोटो किंवा व्हिडिओसह',
+  'Waste incineration': 'कचरा जाळणे', 'Industrial emission': 'औद्योगिक उत्सर्जन', 'Construction dust': 'बांधकामाची धूळ', 'Road dust': 'रस्त्यावरील धूळ', 'Vehicular congestion': 'वाहतूक कोंडी', Other: 'इतर', 'Biomass burning': 'लाकूड व पालापाचोळा जाळणे', 'Fire incident': 'आग', Firecrackers: 'फटाके', 'Stone crusher dust': 'खडी क्रशरची धूळ', 'Brick kiln': 'वीटभट्टी', 'Generator smoke': 'जनरेटरचा धूर', 'Foul odour': 'दुर्गंधी', 'Hazardous chemical': 'घातक रसायन',
+  'CIDCO N-6': 'सिडको एन-6', 'Station Road': 'स्टेशन रोड', 'Jalna Road': 'जालना रोड', Chikalthana: 'चिकलठाणा', Aurangpura: 'औरंगपुरा', 'Beed Bypass': 'बीड बायपास', Harsul: 'हर्सूल',
 };
 
 export const languages = [{ value: 'en', label: 'English', own: 'English' }, { value: 'hi', label: 'Hindi', own: 'Hindi' }, { value: 'mr', label: 'Marathi', own: 'मराठी' }] as const;
