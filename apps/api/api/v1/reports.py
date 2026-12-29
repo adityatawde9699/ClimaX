@@ -20,6 +20,7 @@ from core.database import get_db
 from models.entities import CitizenReport, User
 from schemas.base import ApiResponse, PaginatedResponse
 from schemas.entities import CitizenReportCreate, CitizenReportRead
+from services.risk_service import RiskService
 
 router = APIRouter(prefix="/reports", tags=["Citizen Reports"])
 
@@ -78,6 +79,7 @@ async def submit_citizen_report(
     db.add(item)
     await db.commit()
     await db.refresh(item)
+    await RiskService().check_report(db, item)
     return ApiResponse(data=serialize_report(item))
 
 

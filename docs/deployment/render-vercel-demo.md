@@ -80,7 +80,7 @@ with credentialed browser requests.
 1. Confirm Render `/health` returns 200 with `database: healthy`.
 2. Open the Vercel `/login` page and click Citizen, Authority, and Researcher
    in separate sessions. They should land on Reports, Dashboard, and Map.
-3. Check that the map displays OSM tiles and two sample stations, and that Reports,
+3. Check that the map displays OSM tiles and three sample stations, and that Reports,
    Hotspots, Alerts, and Forecast contain sample data.
 4. In browser DevTools, API requests should target the Render HTTPS host, never
    `localhost:8000`; no CORS errors should appear.

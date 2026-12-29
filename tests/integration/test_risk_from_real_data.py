@@ -1,5 +1,7 @@
+import asyncio
 import os
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -11,6 +13,7 @@ from integrations.air_quality_adapter import (
     HourlyAirQuality,
 )
 from main import app
+from security.jwt import get_current_user
 from sqlalchemy import func, select
 
 from core.config import settings
@@ -21,6 +24,7 @@ from models.entities import (
     Organization,
     SensitiveSite,
     Sensor,
+    User,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -42,7 +46,7 @@ async def place(database, memory_cache, monkeypatch):
     """A fresh mid-ocean location with an organisation that receives automatic incidents."""
     seed = uuid4().int
     latitude, longitude = -40 + seed % 3000 / 100, 60 + seed // 3000 % 3000 / 100
-    organization_id, source_id = str(uuid4()), str(uuid4())
+    organization_id, source_id, user_id = str(uuid4()), str(uuid4()), str(uuid4())
     database.add_all(
         [
             Organization(
@@ -53,10 +57,14 @@ async def place(database, memory_cache, monkeypatch):
                 contact_email="test@example.com",
             ),
             DataSource(id=source_id, name="Test", source_type="TEST", provider="Test"),
+            User(id=user_id, email=f"{user_id}@example.com", full_name="Citizen"),
         ]
     )
     await database.commit()
     monkeypatch.setattr(settings, "RISK_AUTO_INCIDENT_ORGANIZATION_ID", organization_id)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_user, lambda: SimpleNamespace(id=user_id)
+    )
 
     async def add_reading(aqi, *, age=timedelta(minutes=10), offset=0.0, quality="VALID"):
         sensor_id = str(uuid4())
@@ -103,11 +111,25 @@ async def place(database, memory_cache, monkeypatch):
             .where(Incident.organization_id == organization_id)
         )
 
+    async def report():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post(
+                "/api/v1/reports/",
+                json={
+                    "location": {"latitude": latitude, "longitude": longitude},
+                    "category": "WASTE_INCINERATION",
+                    "description": "Smoke from burning waste near the school",
+                    "media_urls": [],
+                },
+            )
+
     class Place:
         pass
 
     result = Place()
     result.add_reading, result.add_schools = add_reading, add_schools
+    result.report = report
     result.evaluate, result.incidents, result.cache = evaluate, incidents, memory_cache
     return result
 
@@ -167,3 +189,46 @@ async def test_no_air_quality_data_is_an_error_not_a_guess(place, monkeypatch):
     )
     assert (await place.evaluate()).status_code == 503
     assert place.cache == {}
+
+
+@pytest.mark.asyncio
+async def test_reports_where_risk_is_very_high_share_one_new_incident(place, monkeypatch):
+    use_forecast(monkeypatch, 10)
+    await place.add_reading(350)
+    await place.add_schools(3)
+    first, second = (await place.report()).json()["data"], (await place.report()).json()["data"]
+    assert first["status"] == "LINKED"
+    assert first["incident_id"] and first["incident_id"] == second["incident_id"]
+    assert await place.incidents() == 1
+
+
+@pytest.mark.asyncio
+async def test_reports_sent_at_the_same_moment_open_one_incident(place, monkeypatch):
+    use_forecast(monkeypatch, 10)
+    await place.add_reading(350)
+    await place.add_schools(3)
+    responses = await asyncio.gather(*(place.report() for _ in range(5)))
+    assert len({response.json()["data"]["incident_id"] for response in responses}) == 1
+    assert await place.incidents() == 1
+
+
+@pytest.mark.asyncio
+async def test_a_report_in_clean_air_opens_no_incident(place, monkeypatch):
+    use_forecast(monkeypatch, 10)
+    await place.add_reading(40)
+    await place.add_schools(8)
+    data = (await place.report()).json()["data"]
+    assert (data["status"], data["incident_id"]) == ("SUBMITTED", None)
+    assert await place.incidents() == 0
+
+
+@pytest.mark.asyncio
+async def test_a_report_is_kept_when_the_risk_check_fails(place, monkeypatch):
+    monkeypatch.setattr(
+        AirQualityAdapter, "get_forecast", AsyncMock(side_effect=RuntimeError("offline"))
+    )
+    response = await place.report()
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert (data["status"], data["incident_id"]) == ("SUBMITTED", None)
+    assert await place.incidents() == 0

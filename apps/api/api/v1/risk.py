@@ -1,7 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from integrations.cache import cache
-from repositories.observations import ObservationRepository
-from repositories.sensitive_sites import SensitiveSiteRepository
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +7,6 @@ from core.config import settings
 from core.database import get_db
 from models.entities import RiskAssessment
 from schemas.base import ApiResponse, PaginatedResponse
-from services.current_aqi_service import CurrentAqiService
 from services.risk_service import RiskService
 
 router = APIRouter(prefix="/risk", tags=["Environmental Risk"])
@@ -39,20 +36,10 @@ async def evaluate_risk(
     if cached is not None:
         return ApiResponse(data=cached)
     try:
-        current = await CurrentAqiService(ObservationRepository(db)).at(lat, lng)
+        assessment = await RiskService().evaluate_at(db, lat, lng)
     except RuntimeError as exc:
         raise HTTPException(503, "No current air quality data for this location") from exc
-    receptors = await SensitiveSiteRepository(db).count_within_radius(lat, lng)
-    assessment = await RiskService().evaluate(
-        db,
-        lat,
-        lng,
-        aqi=current.aqi,
-        receptors=receptors,
-        dominant_pollutant=current.dominant_pollutant,
-    )
     data = serialize(assessment)
-    await cache.delete_pattern("risk:hotspots")
     await cache.set(cache_key, data, settings.RISK_CACHE_TTL_SECONDS)
     return ApiResponse(data=data)
 
