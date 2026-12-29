@@ -109,15 +109,28 @@ SMOKE_PM25 = (
 SMOKE_PM10 = tuple(round(value * 1.4) for value in SMOKE_PM25)
 DUST_PM25 = (48, 47, 46, 47, 49, 52, 55, 58, 60, 62, 63, 64)
 DUST_PM10 = (105, 108, 112, 118, 126, 137, 149, 162, 174, 183, 188, 192)
+# High now, with no incident yet: a report sent from REPORT_HERE during a demo opens one.
+JALNA_ROAD_PM25 = (58, 61, 65, 70, 77, 85, 94, 102, 108, 112, 114, 115)
+JALNA_ROAD_PM10 = tuple(round(value * 1.5) for value in JALNA_ROAD_PM25)
 
 # ID, station code, latitude, longitude, PM2.5, PM10
 STATIONS = (
     ("demo-sensor-cidco", "SAMPLE-CIDCO-N6", 19.8840, 75.3600, SMOKE_PM25, SMOKE_PM10),
     ("demo-sensor-station-road", "SAMPLE-STATION-ROAD", 19.8625, 75.3120, DUST_PM25, DUST_PM10),
+    # More than 2 km from the smoke incident, so it stays out of that before-and-after result.
+    (
+        "demo-sensor-jalna-road",
+        "SAMPLE-JALNA-ROAD",
+        19.8655,
+        75.3560,
+        JALNA_ROAD_PM25,
+        JALNA_ROAD_PM10,
+    ),
 )
 
 SMOKE_LOCATION = (19.8848, 75.3615)
 DUST_LOCATION = (19.8640, 75.3130)
+REPORT_HERE = (19.8735, 75.3570)
 
 # The smoke story, in hours before the current hour. The measurement compares the 6 hours before
 # dispatch with hours 6 to 24 after it, so the after window has closed by the time of resolution.
@@ -182,6 +195,35 @@ class Seeder:
             ids[role] = user.id
         await self.session.flush()
         return ids
+
+    async def remove_automatic_incidents(self) -> None:
+        """Drop incidents the risk check opened during a demo, so the next demo can open its own.
+
+        Reports sent by the demo accounts go with them. Anyone else's report is kept, unlinked.
+        """
+        session = self.session
+        automatic = select(Incident.id).where(
+            Incident.organization_id == DEMO_ORG_ID,
+            Incident.id.not_like("demo-%"),
+            Incident.category == "OTHER",
+            Incident.title.like("Automatic % risk incident"),
+        )
+        demo_users = select(User.id).where(User.email.in_([account[1] for account in ACCOUNTS]))
+        linked = CitizenReport.incident_id.in_(automatic)
+        demo_reports = select(CitizenReport.id).where(linked, CitizenReport.user_id.in_(demo_users))
+        interventions = select(Intervention.id).where(Intervention.incident_id.in_(automatic))
+        for statement in (
+            delete(InterventionMeasurement).where(
+                InterventionMeasurement.intervention_id.in_(interventions)
+            ),
+            delete(Verification).where(Verification.incident_id.in_(automatic)),
+            delete(Intervention).where(Intervention.incident_id.in_(automatic)),
+            delete(AIAnalysis).where(AIAnalysis.report_id.in_(demo_reports)),
+            delete(CitizenReport).where(linked, CitizenReport.user_id.in_(demo_users)),
+            update(CitizenReport).where(linked).values(incident_id=None, status="SUBMITTED"),
+            delete(Incident).where(Incident.id.in_(automatic)),
+        ):
+            await session.execute(statement.execution_options(synchronize_session=False))
 
     async def remove_stale(self) -> None:
         """Drop earlier demo rows that are no longer seeded, and changes made during a demo."""
@@ -478,6 +520,7 @@ async def seed(now: datetime | None = None) -> None:
         await seed_open_incident(seeder, account_ids)
         await seed_current_risk(seeder)
         await session.flush()
+        await seeder.remove_automatic_incidents()
         await seeder.remove_stale()
         await session.commit()
 
