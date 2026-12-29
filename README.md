@@ -167,7 +167,6 @@ Cloud-only tasks still require access to the target project: applying Cloud Run 
 - [Security and privacy](docs/architecture/security.md)
 - [Production checklist](docs/deployment/production-checklist.md)
 - [Separate frontend and API deployments](docs/deployment/separate-services.md)
-- [Roadmap and implementation status](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License
