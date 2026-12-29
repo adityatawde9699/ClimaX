@@ -10,7 +10,7 @@ import { ErrorNote } from '@/components/ui';
 import { siteConfig } from '@/config/site';
 import { apiClient } from '@/lib/api-client';
 import { landingPageForRole, readTokenRole, type AccountRole } from '@/lib/auth';
-import { useLabels } from '@/lib/labels';
+import { chooseLanguage, useLabels } from '@/lib/labels';
 import { useQueryClient } from '@tanstack/react-query';
 
 const demoRoles: { role: Exclude<AccountRole, 'ADMIN'>; label: string; description: string; icon: typeof Users }[] = [
@@ -47,6 +47,8 @@ export default function LoginPage() {
     try {
       const result = await apiClient.request<{ access_token: string }>('/auth/demo', { method: 'POST', body: JSON.stringify({ role }) });
       if (!result.data?.access_token) throw new Error('No access token returned');
+      // Visitors share these accounts, so one visitor's saved language must not reach the next.
+      chooseLanguage(language);
       finishLogin(result.data.access_token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Demo sign-in failed');

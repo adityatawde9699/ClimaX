@@ -37,7 +37,7 @@ export function SeverityIndicator({ severity }: { severity: string }) {
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useLabels();
   const done = ['RESOLVED', 'COMPLETED', 'MITIGATED', 'VERIFIED', 'VALID'].includes(status);
-  const waiting = ['OPEN', 'SUBMITTED', 'INACTIVE', 'DISMISSED'].includes(status);
+  const waiting = ['OPEN', 'SUBMITTED', 'RECEIVED', 'INACTIVE', 'DISMISSED', 'CLOSED'].includes(status);
   return <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-2"><span className="grid w-3 place-items-center">{done ? <Check size={14}/> : <i className={`h-2 w-2 rounded-full border border-ink-2 ${waiting ? '' : 'bg-ink-2'}`}/>}</span>{t(humanize(status))}</span>;
 }
 
@@ -70,6 +70,11 @@ export function EmptyState({ message, cta }: { message: string; cta?: ReactNode 
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return <p role="alert" className="mt-4 rounded-lg border border-danger/30 px-3 py-2 text-[13px] leading-5 text-danger"><Text>{children}</Text></p>;
+}
+
+/** Says that an action worked. It stays until the next action, so nobody has to catch it. */
+export function DoneNote({ children }: { children: ReactNode }) {
+  return <p role="status" className="flex items-center gap-2 rounded-lg border border-line-strong bg-raised px-3 py-2 text-[13px] leading-5 text-ink"><Check size={16} className="text-accent"/>{children}</p>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
