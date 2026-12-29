@@ -26,7 +26,8 @@ current forecasts are live, from Open-Meteo.
 
 ### 0:00 Dashboard
 
-Point to the overall AQI, the map and the seven stations.
+Point to the overall AQI, the cases under **Needs action**, then the map and its
+seven stations.
 
 > "This is the environment cell's view of Chhatrapati Sambhajinagar. The
 > incident I'll show uses sample data. The question ClimaX answers is not only
@@ -41,7 +42,8 @@ Point to **Most severe alert**, "PM2.5 forecast to rise near CIDCO N-6".
 
 ### 0:40 The citizen report
 
-Click **All reports**, and point to the smoke report under **Recent reports**.
+Click **All reports**, and point to the last report in the list, about
+burning waste near a school.
 
 > "Four hours later a resident reported smoke from burning waste near a school."
 
@@ -65,16 +67,14 @@ Point to **Air before and after**.
 
 ### 1:50 Do it live
 
-1. Click **All reports**. Choose the type and the emission level, describe the
-   smoke, and type the address `Sant Meera School, N-3 CIDCO` and the pincode
-   `431003`. Click **Send report**. The message says the report is
-   now part of an open case.
-2. Click **Overview**. Under **Open incidents**, click the new **Automatic very
-   high risk incident**. Your report is on its page.
+1. Click **All reports**. Type the address `Sant Meera School, N-3 CIDCO` and
+   the pincode `431003`, choose the type and the emission level, describe the
+   smoke, and click **Send report**. The message says the report is now part of
+   an open case.
+2. Click **Open case**. Your report and a map of the place are on the page.
 3. Click **Mark as investigating**.
-4. Click **Overview**. Next to **Send** on that incident, choose a team, then
-   click **Dispatch**.
-5. Open the incident again. Click **Mark executed**, then **Mark completed**.
+4. Click **Send a crew**, choose the type of crew, then click **Send crew**.
+5. Click **Mark executed**, then **Mark completed**.
 6. Click **Mark as mitigated**, then **Mark as resolved**.
 
 > "Nobody typed in a priority. The report triggered the check, and the air
@@ -84,8 +84,8 @@ Point to **Air before and after**.
 > before-and-after result yet: we wait at least six hours for new readings
 > instead of claiming success straight away."
 
-Do not use **Mark as dispatched** on the incident page. It changes the status
-without sending a crew, so there is nothing to measure.
+To show the resident's side, sign in as **Citizen**. **My reports** shows how far
+each report has got, and the air result once its case is resolved.
 
 ### 2:45 Close
 
