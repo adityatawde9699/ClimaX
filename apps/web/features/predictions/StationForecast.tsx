@@ -37,7 +37,7 @@ export function StationForecast() {
   const in24 = usePredictions(24, latitude, longitude);
   const in72 = usePredictions(72, latitude, longitude);
 
-  if (!station) return <section className="panel"><h2 className="panel-title px-5 pt-5">{t('Station forecast')}</h2><EmptyState message={sensorQuery.isLoading ? t('Loading stations…') : sensorQuery.error?.message || t('No stations are connected yet')}/></section>;
+  if (!station) return <section className="panel"><h2 className="panel-title px-5 pt-5">{t('Station forecast')}</h2><EmptyState message={sensorQuery.isLoading ? t('Loading stations…') : t(sensorQuery.error?.message || 'No stations are connected yet')}/></section>;
 
   const horizons = [in6.data, in24.data, in72.data];
   const points = seriesFor(station, readings.get(station.id), horizons);
@@ -55,7 +55,7 @@ export function StationForecast() {
     <div className="min-w-0 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 className="panel-title">{t('Forecast for')} {t(stationName(station))}</h2><p className="flex items-center gap-4 text-[13px] text-ink-3">{hasRange && <span className="flex items-center gap-2"><i className="h-3 w-3 rounded-[2px] bg-accent/20"/>{t('Likely range')}</span>}{nearby.length > 0 && <span className="flex items-center gap-2"><i className="h-px w-3 bg-ink-3"/>{t('Nearby stations')}</span>}</p></div>
 
-      <div className="relative ml-9 mr-4 mt-8 h-[240px] sm:h-[288px]" role="img" aria-label={`AQI at ${stationName(station)}: ${points.map((point) => `${point.hours ? `in ${point.hours} hours` : 'now'} ${Math.round(point.aqi)}`).join(', ')}`}>
+      <div className="relative ml-9 mr-4 mt-8 h-[240px] sm:h-[288px]" role="img" aria-label={`${t(stationName(station))}, AQI: ${points.map((point) => `${point.hours ? t('In {hours} h', { hours: point.hours }) : t('Now')} ${Math.round(point.aqi)}`).join(', ')}`}>
         {aqiBands.map((band, index) => { const from = index ? aqiBands[index - 1].max : 0; const to = Math.min(band.max, 500); if (from >= top) return null; return <i key={band.label} className="absolute -left-1 w-0.5" style={{ background: band.color, top: `${y(Math.min(to, top))}%`, bottom: `calc(${100 - y(from)}% + 1px)` }}/>; })}
         {[0, ...thresholds.filter((value) => value <= top)].map((value) => <div key={value} className="absolute inset-x-0 border-t border-line" style={{ top: `${y(value)}%` }}><span className="absolute -left-9 -top-2 w-6 text-right font-mono text-xs leading-4 tabular-nums text-ink-3">{value}</span></div>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" fill="none">
@@ -67,7 +67,7 @@ export function StationForecast() {
       </div>
       <div className="relative ml-9 mr-4 mt-2 h-4 font-mono text-xs text-ink-3">{[0, 6, 24, 48, 72].map((hours) => <span key={hours} className={`absolute whitespace-nowrap ${hours === 72 ? '-translate-x-3/4' : hours ? '-translate-x-1/2' : '-translate-x-1/4'} ${hours === 6 ? 'hidden sm:block' : ''}`} style={{ left: `${x(hours)}%` }}>{hours ? t('+{hours} h', { hours }) : t('Now')}</span>)}</div>
 
-      {points.length > 1 ? <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-line pt-4 sm:grid-cols-4">{points.map((point) => <div key={point.hours}><dt className="text-[13px] text-ink-3">{point.hours ? t('In {hours} h', { hours: point.hours }) : t('Now')}</dt><dd className="mt-1"><AqiReading aqi={point.aqi}/></dd><dd className="mt-1 text-[13px] tabular-nums text-ink-2">{point.pm25 != null && `PM2.5 ${point.pm25.toFixed(1)} µg/m³`}</dd></div>)}</dl> : <p className="mt-6 border-t border-line pt-4 text-[13px] text-ink-2">{loading ? t('Loading forecast…') : error?.message || t('No forecast has been made for this station yet')}</p>}
+      {points.length > 1 ? <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-line pt-4 sm:grid-cols-4">{points.map((point) => <div key={point.hours}><dt className="text-[13px] text-ink-3">{point.hours ? t('In {hours} h', { hours: point.hours }) : t('Now')}</dt><dd className="mt-1"><AqiReading aqi={point.aqi}/></dd><dd className="mt-1 text-[13px] tabular-nums text-ink-2">{point.pm25 != null && `PM2.5 ${point.pm25.toFixed(1)} µg/m³`}</dd></div>)}</dl> : <p className="mt-6 border-t border-line pt-4 text-[13px] text-ink-2">{loading ? t('Loading forecast…') : t(error?.message || 'No forecast has been made for this station yet')}</p>}
     </div>
 
     <div className="border-t border-line bg-sunken/40 p-3 lg:border-l lg:border-t-0">
