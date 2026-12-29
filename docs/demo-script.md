@@ -10,8 +10,9 @@ current forecasts are live, from Open-Meteo.
 ## Before you start
 
 1. Reset the demo within the hour before you present, so the readings are
-   current: run `PYTHONPATH=apps/api python scripts/seed-demo.py` with the demo
-   database's URLs. Vercel does not do this for you. Render does it at every
+   current: run `DB_TIMEOUT_SECONDS=30 PYTHONPATH=apps/api python scripts/seed-demo.py`
+   with the demo database's URLs. It takes about a minute on a hosted database;
+   let it finish. Vercel does not do this for you. Render does it at every
    start, which includes waking from sleep on the free plan.
 2. Open the API's `/health` a few minutes early to wake it.
 3. Open `/login` and choose **Authority**. You should land on the dashboard,

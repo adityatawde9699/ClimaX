@@ -507,14 +507,17 @@ async def seed_stations(seeder: Seeder) -> None:
             item_id = f"{sensor_id}-{hours:02d}"
             readings.append(reading(sensor_id, item_id, seeder.ago(hours), fine, coarse))
         readings += earlier_readings(sensor_id, seeder.ago(len(pm25) - 1))
-    # Written in one go: a hosted database is too far away for a round trip per reading.
+    # Many readings per statement: a hosted database is too far away for one at a time.
     await seeder.session.flush()
     await seeder.session.execute(
         delete(EnvironmentalObservation)
         .where(EnvironmentalObservation.id.like("demo-%"))
         .execution_options(synchronize_session=False)
     )
-    await seeder.session.execute(insert(EnvironmentalObservation), readings)
+    for start in range(0, len(readings), 300):
+        await seeder.session.execute(
+            insert(EnvironmentalObservation).values(readings[start : start + 300])
+        )
     seeder.written[EnvironmentalObservation] = {item["id"] for item in readings}
 
 
