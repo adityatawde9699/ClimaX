@@ -4,14 +4,18 @@ import importlib.util
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from main import app
+from security.jwt import get_current_user
 from sqlalchemy import select
 
+from core.config import settings
 from models.entities import (
     Base,
+    CitizenReport,
     Incident,
     Intervention,
     Organization,
@@ -122,3 +126,32 @@ async def test_the_story_is_measurable_and_visible(database, memory_cache):
     assert effect["pre_reading_count"] == 7
     assert effect["post_reading_count"] == 19
     assert effect["pre_intervention_pm25"] > 2 * effect["post_intervention_pm25"]
+
+
+async def test_a_report_during_the_demo_opens_a_case_and_reseeding_clears_it(
+    database, memory_cache, monkeypatch
+):
+    monkeypatch.setattr(settings, "RISK_AUTO_INCIDENT_ORGANIZATION_ID", seed_demo.DEMO_ORG_ID)
+    citizen = SimpleNamespace(id="demo-citizen-user")
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: citizen)
+    latitude, longitude = seed_demo.REPORT_HERE
+    body = {
+        "location": {"latitude": latitude, "longitude": longitude},
+        "category": "WASTE_INCINERATION",
+        "description": "Smoke from burning waste near the school",
+        "media_urls": [],
+    }
+    seen = set()
+    for _ in range(2):  # A rehearsal, then the real thing.
+        await seed_demo.seed()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            report = (await client.post("/api/v1/reports/", json=body)).json()["data"]
+            incident = (await client.get(f"/api/v1/incidents/{report['incident_id']}")).json()
+        assert (incident["status"], incident["severity"]) == ("OPEN", "VERY_HIGH")
+        seen.add(report["incident_id"])
+    assert len(seen) == 2
+
+    await seed_demo.seed()
+    database.expire_all()
+    assert await database.get(Incident, report["incident_id"]) is None
+    assert await database.get(CitizenReport, report["id"]) is None

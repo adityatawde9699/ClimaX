@@ -23,7 +23,7 @@ current forecasts are live, from Open-Meteo.
 
 ### 0:00 Dashboard
 
-Point to the overall AQI, the map and the two stations.
+Point to the overall AQI, the map and the three stations.
 
 > "This is the environment cell's view of Chhatrapati Sambhajinagar. The
 > incident I'll show uses sample data. The question ClimaX answers is not only
@@ -49,8 +49,8 @@ high risk incident**. Point to **Progress**, then **Risk score** and **Citizen
 report**.
 
 > "ClimaX combines the air reading with the schools and hospitals within one
-> kilometre. When that score is very high, it opens an incident by itself. An
-> officer investigated, sent a field team, and closed it once the air was better."
+> kilometre. A report triggers that check, and when the score is very high it
+> opens an incident by itself. An officer investigated, sent a field team, and closed it once the air was better."
 
 ### 1:25 The proof
 
@@ -62,14 +62,20 @@ Point to **Air before and after**.
 
 ### 1:50 Do it live
 
-1. Click **Overview**. Under **Open incidents**, click **Construction dust near
-   Station Road**.
-2. Click **Mark as investigating**.
-3. Click **Overview**. Next to **Send**, choose **Road watering**, then click
-   **Dispatch**.
-4. Open the incident again. Click **Mark executed**, then **Mark completed**.
-5. Click **Mark as mitigated**, then **Mark as resolved**.
+1. Click **All reports**. Type latitude `19.8735` and longitude `75.3570`,
+   describe the smoke, and click **Send report**. The message says the report is
+   now part of an open case.
+2. Click **Overview**. Under **Open incidents**, click the new **Automatic very
+   high risk incident**. Your report is on its page.
+3. Click **Mark as investigating**.
+4. Click **Overview**. Next to **Send** on that incident, choose a team, then
+   click **Dispatch**.
+5. Open the incident again. Click **Mark executed**, then **Mark completed**.
+6. Click **Mark as mitigated**, then **Mark as resolved**.
 
+> "Nobody typed in a priority. The report triggered the check, and the air
+> reading and the four schools and hospitals nearby made it very high."
+>
 > "Each step is recorded with who was sent and when. This one can't show a
 > before-and-after result yet: we wait at least six hours for new readings
 > instead of claiming success straight away."
@@ -86,6 +92,12 @@ without sending a crew, so there is nothing to measure.
 
 - **Is this real data?** The incident and station readings are samples, and the
   station codes start with `SAMPLE-`. Wind and current forecasts are live.
+- **Why does the forecast fall so sharply after "Now"?** "Now" is a sample reading
+  and the later hours are the live forecast, so the two do not join up. With
+  real stations both would describe the same air.
+- **Does every report open an incident?** No. The report only triggers the check;
+  it does not raise the score. In cleaner air, or far from schools and
+  hospitals, it waits in the list for an officer.
 - **Does the drop prove the team caused it?** No. It shows that nearby air
   improved after the action. Weather and other sources also change readings.
 - **How is the risk score made?** 40% air quality, 35% schools and hospitals

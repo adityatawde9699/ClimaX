@@ -39,9 +39,9 @@ export default function ReportsPage() {
     setFailed(false);
     try {
       const mediaUrls = media ? [await uploadMedia(media)] : [];
-      await apiClient.request<CitizenReport>('/reports/', { method: 'POST', body: JSON.stringify({ location: { latitude: Number(form.get('latitude')), longitude: Number(form.get('longitude')) }, category: form.get('category'), description: form.get('description'), media_urls: mediaUrls }) });
-      await client.invalidateQueries({ queryKey: ['reports'] });
-      setMessage('Report sent. You can follow its status below.');
+      const sent = await apiClient.request<CitizenReport>('/reports/', { method: 'POST', body: JSON.stringify({ location: { latitude: Number(form.get('latitude')), longitude: Number(form.get('longitude')) }, category: form.get('category'), description: form.get('description'), media_urls: mediaUrls }) });
+      for (const key of ['reports', 'incidents', 'risk-hotspots', 'analytics-summary']) void client.invalidateQueries({ queryKey: [key] });
+      setMessage(sent.data?.incident_id ? 'Report sent. The risk here is very high, so it is now part of an open case for the city team.' : 'Report sent. You can follow its status below.');
       setMedia(null);
       formElement.reset();
     } catch (error) {
