@@ -27,6 +27,7 @@ import { useAlerts, useCurrentUser } from '@/hooks/use-data';
 import { readTokenRole, type AccountRole } from '@/lib/auth';
 import { useLabels } from '@/lib/labels';
 import { LanguageSelect } from '@/components/language-select';
+import { Logo } from '@/components/logo';
 import { useQueryClient } from '@tanstack/react-query';
 
 const navigation = [
@@ -63,7 +64,7 @@ const quickLinks: Record<AccountRole, string[]> = {
 };
 
 function Brand() {
-  return <Link href="/dashboard" className="text-lg font-semibold leading-6 text-ink">ClimaX</Link>;
+  return <Link href="/dashboard"><Logo/></Link>;
 }
 
 function subscribeToAuth(callback: () => void) {
