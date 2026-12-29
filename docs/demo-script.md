@@ -23,7 +23,7 @@ current forecasts are live, from Open-Meteo.
 
 ### 0:00 Dashboard
 
-Point to the overall AQI, the map and the three stations.
+Point to the overall AQI, the map and the seven stations.
 
 > "This is the environment cell's view of Chhatrapati Sambhajinagar. The
 > incident I'll show uses sample data. The question ClimaX answers is not only

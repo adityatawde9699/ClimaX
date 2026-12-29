@@ -91,7 +91,7 @@ async def list_citizen_reports(
     bbox: str | None = Query(default=None, description="west,south,east,north"),
     db: AsyncSession = Depends(get_db),
 ):
-    statement = select(CitizenReport)
+    statement = select(CitizenReport).order_by(CitizenReport.created_at.desc())
     if status:
         statement = statement.where(CitizenReport.status == status)
     if bbox:

@@ -50,7 +50,7 @@ const marathi: Record<string, string> = {
   'Stations within 2 km. Before is the 6 hours up to dispatch, after is 6 to 24 hours later. Weather also affects these readings.': '2 किमीच्या आतील केंद्रे. आधी म्हणजे पथक पाठवण्यापूर्वीचे 6 तास, नंतर म्हणजे त्यानंतरचे 6 ते 24 तास. या नोंदींवर हवामानाचाही परिणाम होतो.',
   'Not enough station readings nearby to compare': 'तुलनेसाठी जवळच्या केंद्रांच्या पुरेशा नोंदी नाहीत',
   'Citizen report': 'नागरिकाची तक्रार', 'With photo or video': 'फोटो किंवा व्हिडिओसह',
-  'Waste incineration': 'कचरा जाळणे', 'Industrial emission': 'औद्योगिक उत्सर्जन', 'Construction dust': 'बांधकामाची धूळ', 'Vehicular congestion': 'वाहतूक कोंडी', Other: 'इतर',
+  'Waste incineration': 'कचरा जाळणे', 'Industrial emission': 'औद्योगिक उत्सर्जन', 'Construction dust': 'बांधकामाची धूळ', 'Road dust': 'रस्त्यावरील धूळ', 'Vehicular congestion': 'वाहतूक कोंडी', Other: 'इतर',
 };
 
 export const languages = [{ value: 'en', label: 'English', own: 'English' }, { value: 'hi', label: 'Hindi', own: 'Hindi' }, { value: 'mr', label: 'Marathi', own: 'मराठी' }] as const;

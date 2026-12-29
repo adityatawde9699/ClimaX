@@ -50,7 +50,7 @@ async def test_seeding_again_restores_the_same_demo(database, memory_cache):
     now = datetime.now(UTC)
     await seed_demo.seed(now)
     first = await demo_rows(database)
-    assert len(first["sensitive_sites"]) == 15
+    assert len(first["sensitive_sites"]) == 30
 
     # What a live walkthrough leaves behind.
     incident = await database.get(Incident, seed_demo.OPEN_INCIDENT_ID)
@@ -155,3 +155,18 @@ async def test_a_report_during_the_demo_opens_a_case_and_reseeding_clears_it(
     database.expire_all()
     assert await database.get(Incident, report["incident_id"]) is None
     assert await database.get(CitizenReport, report["id"]) is None
+
+
+async def test_the_queue_shows_every_stage_and_newest_reports_first(database, memory_cache):
+    await seed_demo.seed()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        incidents = (await client.get("/api/v1/incidents/")).json()["data"]
+        reports = (await client.get("/api/v1/reports/")).json()["data"]
+    seeded = {item["id"]: item for item in incidents if item["id"].startswith("demo-")}
+    assert {item["status"] for item in seeded.values()} == {
+        "OPEN", "INVESTIGATING", "DISPATCHED", "MITIGATED", "RESOLVED",
+    }  # fmt: skip
+    times = [item["created_at"] for item in reports]
+    assert times == sorted(times, reverse=True)
+    linked = {item["incident_id"] for item in reports if item["id"].startswith("demo-")} - {None}
+    assert linked <= seeded.keys() and len(linked) == 4

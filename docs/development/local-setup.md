@@ -30,9 +30,10 @@ alembic -c infrastructure/database/alembic.ini upgrade head
 PYTHONPATH=apps/api python scripts/seed-demo.py
 ```
 
-The seed adds the three public demo roles, three sample stations, 10 schools and 5
-hospitals (real places from OpenStreetMap), one incident followed from a citizen
-report to resolution, and one open incident to walk through live. Running it
+The seed adds the three public demo roles, seven sample stations, 20 schools and
+10 hospitals (real places from OpenStreetMap), one incident followed from a
+citizen report to resolution, one open incident to walk through live, three more
+at the stages in between, and six citizen reports. Running it
 again moves the timestamps to the current hour and undoes changes made to the
 seeded incidents. It also replaces the rows of the earlier Delhi demo. It
 refuses to run when `ENVIRONMENT=production`.
