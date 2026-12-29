@@ -63,7 +63,7 @@ async def place(database, memory_cache, monkeypatch):
     await database.commit()
     monkeypatch.setattr(settings, "RISK_AUTO_INCIDENT_ORGANIZATION_ID", organization_id)
     monkeypatch.setitem(
-        app.dependency_overrides, get_current_user, lambda: SimpleNamespace(id=user_id)
+        app.dependency_overrides, get_current_user, lambda: SimpleNamespace(id=user_id, role="CITIZEN")
     )
 
     async def add_reading(aqi, *, age=timedelta(minutes=10), offset=0.0, quality="VALID"):

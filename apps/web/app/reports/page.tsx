@@ -32,16 +32,36 @@ function AirResult({ incidentId }: { incidentId: string }) {
   return <p className="mt-2 text-[13px] leading-5 text-ink-2">{t('Average PM2.5 nearby was {before} before the crew came and {after} after ({change}). Weather also plays a part.', { before: effect.pre_intervention_pm25.toFixed(0), after: effect.post_intervention_pm25.toFixed(0), change })}</p>;
 }
 
-export default function ReportsPage() {
+function ReportList({ items, loading, empty, openCases = false }: { items: CitizenReport[]; loading: boolean; empty: string; openCases?: boolean }) {
   const { t, counted, date } = useLabels();
+  const incidents = new Map((useIncidents().data ?? []).map((item) => [item.id, item]));
+  return <div className="panel">{items.length ? <ul className="divide-y divide-line">{items.map((report) => { const incident = report.incident_id ? incidents.get(report.incident_id) : undefined; const progress = reportProgress(report, incident); return <li key={report.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-4">
+        <div className="min-w-0 flex-1 basis-64"><p className="text-sm leading-5 text-ink">{report.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{[t(humanize(report.category)), report.emission_level && t('Emission: {level}', { level: t(humanize(report.emission_level)) }), reportPlace(report), report.location_precision === 'AREA' && t('Exact place not confirmed'), date(report.created_at), report.media_urls.length > 0 && counted(report.media_urls.length, 'file')].filter(Boolean).join(' · ')}</p>{progress === 'RESOLVED' && incident && <AirResult incidentId={incident.id}/>}</div>
+        <div className="flex items-center gap-4"><StatusBadge status={progress}/>{openCases && report.incident_id && <Link href={`/incidents/${report.incident_id}`} className="text-link">{t('Open case')}</Link>}</div>
+      </li>; })}</ul> : <EmptyState message={loading ? 'Loading reports…' : empty}/>}</div>;
+}
+
+/** Officers act on reports; only citizens send them. */
+export default function ReportsPage() {
+  const user = useCurrentUser();
+  if (user.isLoading) return <div className="page-wrap"><EmptyState message="Loading reports…"/></div>;
+  return ['AUTHORITY', 'ADMIN'].includes(user.data?.role ?? '') ? <OfficerReports/> : <CitizenReports userId={user.data?.id}/>;
+}
+
+function OfficerReports() {
+  const reports = useReports();
+  return <div className="page-wrap">
+    <PageHeader title="Citizen reports" description="What residents have reported, and how far each report has got"/>
+    <ReportList items={reports.data ?? []} loading={reports.isLoading} empty="No reports yet" openCases/>
+  </div>;
+}
+
+function CitizenReports({ userId }: { userId?: string }) {
+  const { t } = useLabels();
   const client = useQueryClient();
   const reports = useReports();
-  const user = useCurrentUser().data;
-  const officer = ['AUTHORITY', 'ADMIN'].includes(user?.role ?? '');
-  const incidents = new Map((useIncidents().data ?? []).map((item) => [item.id, item]));
-  const [picked, setPicked] = useState<'mine' | 'all' | null>(null);
-  const list = picked ?? (officer ? 'all' : 'mine');
-  const shown = (reports.data ?? []).filter((report) => list === 'all' || report.user_id === user?.id);
+  const [list, setList] = useState<'mine' | 'all'>('mine');
+  const shown = (reports.data ?? []).filter((report) => list === 'all' || report.user_id === userId);
   const [sent, setSent] = useState<CitizenReport | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -79,7 +99,7 @@ export default function ReportsPage() {
       for (const key of ['reports', 'incidents', 'risk-hotspots', 'analytics-summary']) void client.invalidateQueries({ queryKey: [key] });
       if (!result.data) throw new Error('Unable to submit report. Please sign in and try again.');
       setSent(result.data);
-      setPicked('mine');
+      setList('mine');
       setMedia(null);
       setPosition(null);
       setEmission('MODERATE');
@@ -91,7 +111,7 @@ export default function ReportsPage() {
   return <div className="page-wrap">
     <PageHeader title="Report pollution" description="Tell your city’s response team what you see and where"/>
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      {sent ? <section role="status" className="panel p-5 sm:p-6"><Check aria-hidden="true" size={28} className="text-accent"/><h2 className="mt-3 text-xl font-medium leading-7 text-ink">{t('Report sent')}</h2><p className="mt-2 max-w-xl text-sm leading-5 text-ink-2">{t(sentMessage(sent))}</p><p className="mt-2 text-[13px] leading-5 text-ink-3">{[t(humanize(sent.category)), reportPlace(sent)].join(' · ')}</p><div className="mt-5 flex flex-wrap gap-2">{officer && sent.incident_id && <Link href={`/incidents/${sent.incident_id}`} className="primary-button">{t('Open case')}</Link>}<button type="button" onClick={() => setSent(null)} className="secondary-button min-h-10">{t('Send another report')}</button></div></section>
+      {sent ? <section role="status" className="panel p-5 sm:p-6"><Check aria-hidden="true" size={28} className="text-accent"/><h2 className="mt-3 text-xl font-medium leading-7 text-ink">{t('Report sent')}</h2><p className="mt-2 max-w-xl text-sm leading-5 text-ink-2">{t(sentMessage(sent))}</p><p className="mt-2 text-[13px] leading-5 text-ink-3">{[t(humanize(sent.category)), reportPlace(sent)].join(' · ')}</p><div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => setSent(null)} className="secondary-button min-h-10">{t('Send another report')}</button></div></section>
         : <form onSubmit={submit} className="panel grid gap-5 p-5 sm:p-6">
         <fieldset className="grid gap-4"><legend className="mb-3 text-[13px] font-medium text-ink-2">{t('Where is the pollution?')}</legend>
           <div className="flex flex-wrap items-center gap-3">{position
@@ -109,10 +129,7 @@ export default function ReportsPage() {
       </form>}
       <aside className="panel divide-y divide-line"><section className="p-5"><h2 className="panel-title">{t('What happens next')}</h2><ol className="mt-3 space-y-2 text-sm leading-5 text-ink-2">{['We find the place on the map', 'The air there is checked, with the schools and hospitals nearby', 'If the risk is very high, a case opens for the city team', 'Otherwise an officer reviews your report'].map((step, index) => <li key={step} className="flex gap-3"><span className="font-mono text-[13px] text-ink-3">{index + 1}</span>{t(step)}</li>)}</ol></section><section className="p-5"><h2 className="panel-title">{t('The address')}</h2><p className="mt-2 text-sm leading-5 text-ink-2">{t('Give the place of the pollution, not your home. A school, hospital or shop nearby works best. The address is looked up with OpenStreetMap and shown with your report.')}</p></section></aside>
     </div>
-    <section className="mt-8"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="panel-title">{t('Reports')}</h2><Segmented label="Reports" options={lists} value={list} onChange={setPicked}/></div>
-      <div className="panel">{shown.length ? <ul className="divide-y divide-line">{shown.map((report) => { const incident = report.incident_id ? incidents.get(report.incident_id) : undefined; const progress = reportProgress(report, incident); return <li key={report.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-4">
-        <div className="min-w-0 flex-1 basis-64"><p className="text-sm leading-5 text-ink">{report.description}</p><p className="mt-1 text-[13px] leading-5 text-ink-3">{[t(humanize(report.category)), report.emission_level && t('Emission: {level}', { level: t(humanize(report.emission_level)) }), reportPlace(report), report.location_precision === 'AREA' && t('Exact place not confirmed'), date(report.created_at), report.media_urls.length > 0 && counted(report.media_urls.length, 'file')].filter(Boolean).join(' · ')}</p>{progress === 'RESOLVED' && incident && <AirResult incidentId={incident.id}/>}</div>
-        <div className="flex items-center gap-4"><StatusBadge status={progress}/>{officer && report.incident_id && <Link href={`/incidents/${report.incident_id}`} className="text-link">{t('Open case')}</Link>}</div>
-      </li>; })}</ul> : <EmptyState message={reports.isLoading ? 'Loading reports…' : list === 'mine' ? 'You have not sent a report yet' : 'No reports yet'}/>}</div></section>
+    <section className="mt-8"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="panel-title">{t('Reports')}</h2><Segmented label="Reports" options={lists} value={list} onChange={setList}/></div>
+      <ReportList items={shown} loading={reports.isLoading} empty={list === 'mine' ? 'You have not sent a report yet' : 'No reports yet'}/></section>
   </div>;
 }

@@ -132,7 +132,7 @@ async def test_a_report_during_the_demo_opens_a_case_and_reseeding_clears_it(
     database, memory_cache, monkeypatch
 ):
     monkeypatch.setattr(settings, "RISK_AUTO_INCIDENT_ORGANIZATION_ID", seed_demo.DEMO_ORG_ID)
-    citizen = SimpleNamespace(id="demo-citizen-user")
+    citizen = SimpleNamespace(id="demo-citizen-user", role="CITIZEN")
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: citizen)
     latitude, longitude = seed_demo.REPORT_HERE
     body = {
