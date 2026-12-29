@@ -49,16 +49,28 @@ def find(monkeypatch, result):
 
 
 async def test_the_demo_address_opens_a_case_without_coordinates(client, monkeypatch):
-    find(monkeypatch, Place(*seed_demo.REPORT_HERE_ADDRESS_AT, "Sant Meera School", "ADDRESS"))
-    body = report(address_text=seed_demo.REPORT_HERE_ADDRESS, pincode="431003")
+    lookup = find(monkeypatch, None)
+    body = report(address_text=f"Near {seed_demo.REPORT_HERE_ADDRESS}", pincode="431003")
     data = (await client.post("/api/v1/reports/", json=body)).json()["data"]
     assert data["status"] == "LINKED" and data["incident_id"]
     assert (data["pincode"], data["emission_level"]) == ("431003", "HIGH")
-    assert (data["location_precision"], data["matched_place"]) == ("ADDRESS", "Sant Meera School")
+    assert (data["location_precision"], data["matched_place"]) == (
+        "ADDRESS",
+        "Sant Meera School, CIDCO N-3",
+    )
+    # A known school needs no online lookup, so the demo does not depend on one.
+    lookup.assert_not_awaited()
+
+
+async def test_an_address_found_online_opens_a_case(client, monkeypatch):
+    find(monkeypatch, Place(*seed_demo.REPORT_HERE, "Some shop", "ADDRESS"))
+    body = report(address_text="Some shop")
+    data = (await client.post("/api/v1/reports/", json=body)).json()["data"]
+    assert (data["status"], data["matched_place"]) == ("LINKED", "Some shop")
 
 
 async def test_a_report_placed_only_by_area_is_kept_but_opens_no_case(client, monkeypatch):
-    find(monkeypatch, Place(*seed_demo.REPORT_HERE_ADDRESS_AT, "431003", "AREA"))
+    find(monkeypatch, Place(*seed_demo.REPORT_HERE, "431003", "AREA"))
     data = (await client.post("/api/v1/reports/", json=report(pincode="431003"))).json()["data"]
     assert (data["status"], data["incident_id"]) == ("SUBMITTED", None)
     assert data["location_precision"] == "AREA"

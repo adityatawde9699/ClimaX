@@ -183,8 +183,6 @@ SMOKE_LOCATION = (19.8848, 75.3615)
 DUST_LOCATION = (19.8640, 75.3130)
 REPORT_HERE = (19.8735, 75.3570)
 REPORT_HERE_ADDRESS = "Sant Meera School, N-3 CIDCO"
-# Where OpenStreetMap places that address.
-REPORT_HERE_ADDRESS_AT = (19.87118, 75.36199)
 
 STATION_NAMES = {
     "demo-sensor-cidco": "CIDCO N-6",

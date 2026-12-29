@@ -21,3 +21,13 @@ class SensitiveSiteRepository(BaseRepository):
             .where(func.ST_DWithin(func.Geography(SensitiveSite.geom), func.Geography(point), radius_m))
         )
         return await self.session.scalar(statement) or 0
+
+    async def named_in(self, address: str) -> SensitiveSite | None:
+        """The site whose full name appears in the address. The longest name wins."""
+        name = func.lower(SensitiveSite.name)
+        return await self.session.scalar(
+            select(SensitiveSite)
+            .where(func.strpos(address.lower(), name) > 0)
+            .order_by(func.length(SensitiveSite.name).desc(), SensitiveSite.id)
+            .limit(1)
+        )

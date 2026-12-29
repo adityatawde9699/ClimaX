@@ -1,6 +1,7 @@
-"""Finds the coordinates of an address with OpenStreetMap's Nominatim, inside the service area.
+"""Finds the coordinates of an address in OpenStreetMap data, inside the service area.
 
-Nominatim's usage policy allows one request a second, so results are cached and lookups are few.
+The public Nominatim service is asked first, and Photon when it does not answer. Nominatim allows
+one request a second, so results are cached and lookups are few.
 """
 
 import asyncio
@@ -58,6 +59,17 @@ class GeocodingAdapter:
         return best
 
     async def _search(self, query: str) -> Place | None:
+        """Ask Nominatim, or Photon when Nominatim does not answer."""
+        failure: Exception | None = None
+        for provider in (self._nominatim, self._photon):
+            try:
+                return await provider(query)
+            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+                logger.warning("Address lookup failed: %s", type(exc).__name__)
+                failure = exc
+        raise RuntimeError("Address lookup is unavailable") from failure
+
+    async def _nominatim(self, query: str) -> Place | None:
         params = {
             "q": query,
             "format": "jsonv2",
@@ -67,25 +79,41 @@ class GeocodingAdapter:
             "bounded": 1,
             "accept-language": "en",
         }
-        try:
-            async with httpx.AsyncClient(
-                timeout=6.0, headers={"User-Agent": "ClimaX/0.1"}
-            ) as client:
-                response = await client.get(settings.GEOCODING_URL, params=params)
-                response.raise_for_status()
-            results = response.json()
-            if not results:
-                return None
-            item = results[0]
-            exact = item["place_rank"] >= EXACT_PLACE_RANK or (
-                item.get("category") == "highway" and item.get("type") in MINOR_STREETS
-            )
-            return Place(
-                float(item["lat"]),
-                float(item["lon"]),
-                item["display_name"][:500],
-                "ADDRESS" if exact else "AREA",
-            )
-        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            logger.warning("Address lookup failed: %s", type(exc).__name__)
-            raise RuntimeError("Address lookup is unavailable") from exc
+        results = await self._get(settings.GEOCODING_URL, params)
+        if not results:
+            return None
+        item = results[0]
+        exact = item["place_rank"] >= EXACT_PLACE_RANK or (
+            item.get("category") == "highway" and item.get("type") in MINOR_STREETS
+        )
+        return Place(
+            float(item["lat"]),
+            float(item["lon"]),
+            item["display_name"][:500],
+            "ADDRESS" if exact else "AREA",
+        )
+
+    async def _photon(self, query: str) -> Place | None:
+        west, north, east, south = settings.SERVICE_AREA_BBOX.split(",")
+        params = {"q": query, "limit": 1, "lang": "en", "bbox": f"{west},{south},{east},{north}"}
+        results = (await self._get(settings.GEOCODING_FALLBACK_URL, params))["features"]
+        if not results:
+            return None
+        longitude, latitude = results[0]["geometry"]["coordinates"]
+        item = results[0]["properties"]
+        # Photon calls every building or named place a house.
+        exact = item.get("type") == "house" or (
+            item.get("osm_key") == "highway" and item.get("osm_value") in MINOR_STREETS
+        )
+        parts = [item.get(key) for key in ("name", "street", "locality", "district", "city")]
+        name = ", ".join(dict.fromkeys(filter(None, parts)))
+        return Place(float(latitude), float(longitude), name[:500], "ADDRESS" if exact else "AREA")
+
+    @staticmethod
+    async def _get(url: str, params: dict):
+        async with httpx.AsyncClient(
+            timeout=4.0, headers={"User-Agent": "ClimaX/0.1"}
+        ) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+        return response.json()

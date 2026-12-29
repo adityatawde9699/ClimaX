@@ -10,8 +10,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from integrations.gcs_adapter import GCSAdapter
-from integrations.geocoding_adapter import GeocodingAdapter
 from pydantic import BaseModel, Field
+from repositories.sensitive_sites import SensitiveSiteRepository
 from security.jwt import get_current_user
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +21,7 @@ from core.database import get_db
 from models.entities import CitizenReport, User
 from schemas.base import ApiResponse, PaginatedResponse
 from schemas.entities import CitizenReportCreate, CitizenReportRead
+from services.place_service import PlaceService
 from services.risk_service import RiskService
 
 router = APIRouter(prefix="/reports", tags=["Citizen Reports"])
@@ -75,7 +76,9 @@ async def submit_citizen_report(
         precision, matched_place = "DEVICE", None
     else:
         try:
-            place = await GeocodingAdapter().find(report.address_text, report.pincode)
+            place = await PlaceService(SensitiveSiteRepository(db)).find(
+                report.address_text, report.pincode
+            )
         except RuntimeError as exc:
             raise HTTPException(
                 503, "Address search is not responding. Use your current location, or try again."

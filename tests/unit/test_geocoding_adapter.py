@@ -15,7 +15,13 @@ LANE = {**SCHOOL, "place_rank": 26, "category": "highway", "type": "residential"
 
 
 @pytest.fixture
-def search(monkeypatch):
+def photon():
+    """What the backup service answers. None means it is down too."""
+    return None
+
+
+@pytest.fixture
+def search(monkeypatch, photon):
     """Answer lookups from a dict of query to result, and record the queries."""
     monkeypatch.setattr(geocoding_adapter.cache, "get", AsyncMock(return_value=None))
     monkeypatch.setattr(geocoding_adapter.cache, "set", AsyncMock())
@@ -23,6 +29,10 @@ def search(monkeypatch):
     answers, asked = {}, []
 
     async def get(self, url, params):
+        if "photon" in url:
+            if photon is None:
+                raise httpx.ConnectError("offline")
+            return httpx.Response(200, json=photon, request=httpx.Request("GET", url))
         asked.append(params["q"])
         answer = answers.get(params["q"])
         if isinstance(answer, Exception):
@@ -69,3 +79,25 @@ async def test_an_unreachable_service_is_an_error_not_a_missing_address(search):
     search[0]["Somewhere"] = httpx.ConnectError("offline")
     with pytest.raises(RuntimeError):
         await GeocodingAdapter().find("Somewhere", None)
+
+
+def feature(**properties):
+    return {
+        "features": [{"geometry": {"coordinates": [75.36, 19.87]}, "properties": properties}]
+    }
+
+
+@pytest.mark.parametrize(
+    ("photon", "expected"),
+    [
+        (feature(type="house", name="Mall", city="City"), ("ADDRESS", "Mall, City")),
+        (feature(type="district", name="Harsul"), ("AREA", "Harsul")),
+        ({"features": []}, None),
+    ],
+)
+async def test_the_backup_answers_when_the_first_service_does_not(search, photon, expected):
+    search[0]["Mall"] = httpx.ReadTimeout("slow")
+    place = await GeocodingAdapter().find("Mall", None)
+    assert (place and (place.precision, place.name)) == expected
+    if place:
+        assert (place.latitude, place.longitude) == (19.87, 75.36)

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     GOOGLE_AIR_QUALITY_API_KEY: str = ""
     GOOGLE_AIR_QUALITY_BASE_URL: str = "https://airquality.googleapis.com/v1"
     GEOCODING_URL: str = "https://nominatim.openstreetmap.org/search"
+    GEOCODING_FALLBACK_URL: str = "https://photon.komoot.io/api/"
     # Addresses are looked up inside this area only: west,north,east,south.
     SERVICE_AREA_BBOX: str = "75.20,19.98,75.48,19.78"
     REDIS_URL: str = "redis://localhost:6379/0"

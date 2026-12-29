@@ -64,7 +64,7 @@ Point to **Air before and after**.
 
 1. Click **All reports**. Choose the type and the emission level, describe the
    smoke, and type the address `Sant Meera School, N-3 CIDCO` and the pincode
-   `431003`. Click **Send report**. It takes a few seconds to find the address. The message says the report is
+   `431003`. Click **Send report**. The message says the report is
    now part of an open case.
 2. Click **Overview**. Under **Open incidents**, click the new **Automatic very
    high risk incident**. Your report is on its page.
