@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { AuthLayout } from '@/components/auth-layout';
+import { Logo } from '@/components/logo';
 import { ErrorNote } from '@/components/ui';
 import { landingPageForRole, type AccountRole } from '@/lib/auth';
 import { apiClient } from '@/lib/api-client';
@@ -57,7 +58,7 @@ export default function RegisterPage() {
   }
 
   return <AuthLayout><form onSubmit={submit} className="w-full max-w-lg">
-    <Link href="/login" className="text-lg font-semibold leading-6 text-ink">ClimaX</Link>
+    <Link href="/login" className="inline-block"><Logo/></Link>
     <h1 className="page-title mt-10">{t('Create an account')}</h1>
     <fieldset className="mt-8"><legend className="mb-2 text-[13px] font-medium text-ink-2">{t('I am a')}</legend><div className="grid gap-2 sm:grid-cols-3">{roles.map((item) => <button key={item.value} type="button" aria-pressed={role === item.value} onClick={() => setRole(item.value)} className={`rounded-xl border p-4 text-left transition-colors ${role === item.value ? 'border-accent bg-raised' : 'border-line-strong hover:border-ink-3'}`}><span className="block text-sm font-medium text-ink">{t(item.label)}</span><span className="mt-1 block text-[13px] leading-5 text-ink-2">{t(item.description)}</span></button>)}</div></fieldset>
     <div className="mt-6 grid gap-4 sm:grid-cols-2"><label className="field-label">{t('Full name')}<input required name="full_name" autoComplete="name" className="input"/></label><label className="field-label">{t('Email')}<input required type="email" name="email" autoComplete="email" className="input"/></label>
