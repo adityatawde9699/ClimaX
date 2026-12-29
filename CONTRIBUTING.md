@@ -5,7 +5,7 @@ Thank you for your interest in contributing to **ClimaX — Federated AI Environ
 ## Architecture & Code Principles
 
 1. **Separation of Concerns**: Never mix domain logic into API route definitions or UI components.
-2. **Strict Phase Adherence**: Follow the phased implementation plan outlined in the roadmap. Do not start Phase N+1 features before Phase N verification is completed.
+2. **One Step at a Time**: Split work into small steps. Finish each step, run its checks, and commit it before you start the next.
 3. **Typing & Contracts First**: All API interfaces, database models, and AI output payloads must adhere strictly to schemas defined in `packages/types/` and `apps/api/schemas/`.
 4. **Trust & Explainability**: Every AI inference or prediction output must adhere to the 4-tier taxonomy (`OBSERVED`, `INFERRED`, `PREDICTED`, `VERIFIED`) with associated confidence and evidence metadata.
 5. **No Hardcoded Secrets**: Use `.env` and `core/config.py`. Never commit tokens, credentials, or private keys.
