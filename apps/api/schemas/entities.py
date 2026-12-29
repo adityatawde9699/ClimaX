@@ -82,6 +82,11 @@ class UserCreate(UserBase):
     password: str = Field(..., min_length=12, max_length=72)
 
 
+class OfficerRead(BaseModel):
+    id: str
+    full_name: str
+
+
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
     role: UserRole | None = None
